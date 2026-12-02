@@ -1,6 +1,7 @@
 import {
     CanActivate,
     ExecutionContext,
+    ForbiddenException,
     Injectable,
     UnauthorizedException,
   } from '@nestjs/common';
@@ -10,10 +11,13 @@ import {
   import { PrismaService } from '../../database/prisma.service';
   import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
   import {
+    AuthenticatedAdmin,
     AuthenticatedRequest,
     JwtPayload,
   } from '../interfaces/jwt-payload.interface';
   import { getSessionLimits, nowInSeconds } from '../session.config';
+import { getAuthCookieName } from '../auth-cookie.config';
+import { verifyCsrfToken } from '../csrf-token.util';
   
   /**
    * Global guard: every route requires a valid admin token unless it is @Public().
@@ -30,13 +34,22 @@ import {
     ) {}
   
     async canActivate(context: ExecutionContext): Promise<boolean> {
+      const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
       const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, [
         context.getHandler(),
         context.getClass(),
       ]);
+      const isUnsafe = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(
+        request.method.toUpperCase(),
+      );
+    
+      if (isUnsafe) {
+        this.validateOrigin(request, !isPublic);
+      }
+    
+      if (isPublic) return true;
       if (isPublic) return true;
   
-      const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
       const token = this.extractToken(request);
       if (!token) throw this.unauthenticated();
   
@@ -67,19 +80,37 @@ import {
         throw this.unauthenticated();
       }
   
-      request.admin = {
+      const authenticatedAdmin: AuthenticatedAdmin = {
         id: admin.id,
         email: admin.email,
         name: admin.name,
         tokenVersion: admin.tokenVersion,
         sessionStartedAt: payload.loginAt,
       };
+      
+      request.admin = authenticatedAdmin;
+      
+      if (
+        isUnsafe &&
+        !verifyCsrfToken(
+          request.headers['x-csrf-token'],
+          authenticatedAdmin,
+          this.config,
+        )
+      ) {
+        throw new ForbiddenException({
+          error: 'invalid_csrf_token',
+          message: 'Invalid or missing CSRF token.',
+        });
+      }
+      
       return true;
     }
   
     private extractToken(request: AuthenticatedRequest): string | undefined {
-      const [type, token] = request.headers.authorization?.split(' ') ?? [];
-      return type === 'Bearer' && token ? token : undefined;
+      const token = request.cookies?.[getAuthCookieName(this.config)];
+    
+      return typeof token === 'string' ? token : undefined;
     }
   
     private unauthenticated() {
@@ -87,5 +118,37 @@ import {
         error: 'unauthenticated',
         message: 'Please sign in to continue.',
       });
+    }
+
+    private validateOrigin(
+      request: AuthenticatedRequest,
+      required: boolean,
+    ): void {
+      const origin = request.headers.origin;
+    
+      const allowedOrigins = (
+        this.config.get<string>('CORS_ORIGIN') ?? ''
+      )
+        .split(',')
+        .map((value) => value.trim())
+        .filter(Boolean);
+    
+      if (!origin) {
+        if (required) {
+          throw new ForbiddenException({
+            error: 'missing_origin',
+            message: 'Request origin is required.',
+          });
+        }
+    
+        return;
+      }
+    
+      if (!allowedOrigins.includes(origin)) {
+        throw new ForbiddenException({
+          error: 'invalid_origin',
+          message: 'Request origin is not allowed.',
+        });
+      }
     }
   }

@@ -13,12 +13,18 @@ import {
   } from '../../core/interfaces/jwt-payload.interface';
   import { getSessionLimits, nowInSeconds } from '../../core/session.config';
   import {
-    AuthTokenResponseDto,
+    AdminProfileDto,
     LoginDto,
     MeResponseDto,
   } from './dtos/auth.dto';
   
   export const BCRYPT_ROUNDS = 12;
+
+  export interface AuthSessionData {
+    accessToken: string;
+    expiresAt: string;
+    admin: AdminProfileDto;
+  }
   
   @Injectable()
   export class AuthService implements OnModuleInit {
@@ -35,7 +41,7 @@ import {
       this.dummyHash = await bcrypt.hash('not-a-real-password', BCRYPT_ROUNDS);
     }
   
-    async login(dto: LoginDto): Promise<AuthTokenResponseDto> {
+    async login(dto: LoginDto): Promise<AuthSessionData> {
       const admin = await this.prisma.adminUser.findUnique({
         where: { email: dto.email },
       });
@@ -62,7 +68,7 @@ import {
     }
   
     /** New token valid for up to 1 hour, but never beyond 8 hours after the original sign-in. */
-    async refresh(admin: AuthenticatedAdmin): Promise<AuthTokenResponseDto> {
+    async refresh(admin: AuthenticatedAdmin): Promise<AuthSessionData> {
       return this.issueToken(admin, admin.sessionStartedAt);
     }
   
@@ -81,7 +87,7 @@ import {
     private async issueToken(
       admin: { id: string; email: string; name: string | null; tokenVersion: number },
       loginAt: number,
-    ): Promise<AuthTokenResponseDto> {
+    ): Promise<AuthSessionData> {
       const { ttlSeconds, maxSeconds } = getSessionLimits(this.config);
       const now = nowInSeconds();
   

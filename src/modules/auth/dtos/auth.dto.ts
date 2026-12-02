@@ -41,3 +41,11 @@ export class MeResponseDto {
   @ApiProperty({ type: AdminProfileDto })
   admin: AdminProfileDto;
 }
+
+export class AuthSessionResponseDto {
+  @ApiProperty({ description: 'When the current session token expires (ISO, UTC)' })
+  expiresAt: string;
+
+  @ApiProperty({ type: AdminProfileDto })
+  admin: AdminProfileDto;
+}

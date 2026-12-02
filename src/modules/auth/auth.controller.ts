@@ -1,6 +1,14 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Post } from '@nestjs/common';
 import {
-  ApiBearerAuth,
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Post,
+  Res,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import {
   ApiNoContentResponse,
   ApiOkResponse,
   ApiOperation,
@@ -8,54 +16,121 @@ import {
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
+import type { Response } from 'express';
+
 import { CurrentAdmin } from '../../core/decorators/current-admin.decorator';
 import { Public } from '../../core/decorators/public.decorator';
 import type { AuthenticatedAdmin } from '../../core/interfaces/jwt-payload.interface';
+import {
+  getAuthCookieName,
+  getAuthCookieOptions,
+} from '../../core/auth-cookie.config';
 import { THROTTLE } from '../../shared/utils/throttle.constant';
 import { AuthService } from './auth.service';
-import { AuthTokenResponseDto, LoginDto, MeResponseDto } from './dtos/auth.dto';
+import {
+  AuthSessionResponseDto,
+  LoginDto,
+  MeResponseDto,
+} from './dtos/auth.dto';
+import { generateCsrfToken } from 'src/core/csrf-token.util';
 
 @ApiTags('Admin / Auth')
 @Controller('admin/auth')
 export class AuthController {
-  constructor(private readonly authService: AuthService) {}
+  constructor(
+    private readonly authService: AuthService,
+    private readonly config: ConfigService,
+  ) {}
 
   @Public()
   @Throttle(THROTTLE.login)
   @Post('login')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Sign in with email and password' })
-  @ApiOkResponse({ type: AuthTokenResponseDto })
+  @ApiOkResponse({ type: AuthSessionResponseDto })
   @ApiUnauthorizedResponse({ description: 'Invalid email or password' })
-  login(@Body() dto: LoginDto) {
-    return this.authService.login(dto);
+  async login(
+    @Body() dto: LoginDto,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<AuthSessionResponseDto> {
+    const { accessToken, expiresAt, admin } = await this.authService.login(dto);
+
+    const maxAge = Math.max(0, Date.parse(expiresAt) - Date.now());
+
+    response.cookie(
+      getAuthCookieName(this.config),
+      accessToken,
+      getAuthCookieOptions(this.config, maxAge),
+    );
+
+    return { expiresAt, admin };
   }
 
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
-  @ApiBearerAuth('access-token')
   @ApiOperation({
-    summary: 'Get a new token. Valid 1 hour, but never beyond 8 hours after sign-in',
+    summary:
+      'Refresh the session token without exceeding the 8-hour session limit',
   })
-  @ApiOkResponse({ type: AuthTokenResponseDto })
-  refresh(@CurrentAdmin() admin: AuthenticatedAdmin) {
-    return this.authService.refresh(admin);
+  @ApiOkResponse({ type: AuthSessionResponseDto })
+  async refresh(
+    @CurrentAdmin() admin: AuthenticatedAdmin,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<AuthSessionResponseDto> {
+    const {
+      accessToken,
+      expiresAt,
+      admin: adminProfile,
+    } = await this.authService.refresh(admin);
+
+    const maxAge = Math.max(0, Date.parse(expiresAt) - Date.now());
+
+    response.cookie(
+      getAuthCookieName(this.config),
+      accessToken,
+      getAuthCookieOptions(this.config, maxAge),
+    );
+
+    return { expiresAt, admin: adminProfile };
   }
 
   @Post('logout')
   @HttpCode(HttpStatus.NO_CONTENT)
-  @ApiBearerAuth('access-token')
-  @ApiOperation({ summary: 'Sign out. The current token stops working immediately' })
+  @ApiOperation({ summary: 'Sign out and invalidate the current session' })
   @ApiNoContentResponse()
-  async logout(@CurrentAdmin() admin: AuthenticatedAdmin) {
+  async logout(
+    @CurrentAdmin() admin: AuthenticatedAdmin,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<void> {
     await this.authService.logout(admin.id);
+
+    response.clearCookie(
+      getAuthCookieName(this.config),
+      getAuthCookieOptions(this.config),
+    );
+  }
+
+  @Get('csrf')
+  @ApiOperation({ summary: 'Get a CSRF token for the current session' })
+  @ApiOkResponse({
+    schema: {
+      example: {
+        csrfToken: 'example-csrf-token',
+      },
+    },
+  })
+  getCsrfToken(@CurrentAdmin() admin: AuthenticatedAdmin): {
+    csrfToken: string;
+  } {
+    return {
+      csrfToken: generateCsrfToken(admin, this.config),
+    };
   }
 
   @Get('me')
-  @ApiBearerAuth('access-token')
-  @ApiOperation({ summary: 'The signed-in admin. Use it to check a stored token is still valid' })
+  @ApiOperation({ summary: 'Get the currently signed-in admin profile' })
   @ApiOkResponse({ type: MeResponseDto })
-  me(@CurrentAdmin() admin: AuthenticatedAdmin) {
+  me(@CurrentAdmin() admin: AuthenticatedAdmin): MeResponseDto {
     return this.authService.getProfile(admin);
   }
 }
