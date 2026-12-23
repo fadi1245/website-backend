@@ -52,21 +52,21 @@ app.enableCors({
 
   if (process.env.NODE_ENV == 'development') {
     const config = new DocumentBuilder()
-      .setTitle('Thijar Currency Monitor API')
+      .setTitle('Thijar Website API')
       .setDescription(`Thijar Currency Monitor Backend APIs`)
       .setVersion('1.0')
 
       // ✅ Add JWT Auth
-      .addBearerAuth(
+
+      .addCookieAuth(
+        'thijar_access',
         {
-          type: 'http',
-          scheme: 'bearer',
-          bearerFormat: 'JWT',
-          description: 'Enter JWT token',
-          in: 'header',
+          type: 'apiKey',
+          in: 'cookie',
         },
-        'access-token', // name used in decorators
+        'cookie-auth',
       )
+      
 
       .build();
 
