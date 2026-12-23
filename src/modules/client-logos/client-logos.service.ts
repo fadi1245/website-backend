@@ -1,17 +1,35 @@
-import { BadRequestException, Injectable, InternalServerErrorException, NotFoundException } from '@nestjs/common';
+
+import {
+  BadRequestException,
+  Injectable,
+  InternalServerErrorException,
+  NotFoundException,
+} from '@nestjs/common';
+
 import { PrismaService } from 'src/database/prisma.service';
 import { AuditService } from 'src/shared/utils/audit.service';
-import { Page, PaginationService, SortField } from 'src/shared/utils/pagination.service';
-import { ClientLogosResponseDto, CreateClientLogosDto, UpdateClientLogosDto } from './dtos/client-logos.dto';
+import {
+  PaginationService,
+  SortField,
+} from 'src/shared/utils/pagination.service';
 import { PaginationQueryDto } from 'src/shared/dtos/pagination-query.dto';
 import { S3Service } from 'src/shared/utils/S3.service';
+import { UtilityService } from 'src/shared/services/utility.service';
+
+import {
+  ClientLogosResponseDto,
+  CreateClientLogosDto,
+  UpdateClientLogosDto,
+} from './dtos/client-logos.dto';
+
+import { ClientLogosPaginationQueryDto } from './dtos/client-logos-pagination-query.dto';
 
 export interface Actor {
   adminId: string;
   ip?: string;
 }
 
-// What the DB returns
+// Database fields required for mapping a logo response.
 interface ClientLogoRow {
   id: string;
   name: string;
@@ -24,8 +42,18 @@ const CLIENT_ORDER: SortField[] = [
   { field: 'id', direction: 'asc', type: 'string' },
 ];
 
-const ADMIN_SELECT = { id: true, name: true, imageKey: true } as const;
-const LIST_SELECT = { ...ADMIN_SELECT, createdAt: true, sortOrder: true } as const;
+const ADMIN_SELECT = {
+  id: true,
+  name: true,
+  imageKey: true,
+} as const;
+
+const LIST_SELECT = {
+  ...ADMIN_SELECT,
+  createdAt: true,
+  sortOrder: true,
+} as const;
+
 const DEFAULT_LIMIT = 100;
 
 @Injectable()
@@ -35,67 +63,114 @@ export class ClientLogosService {
     private readonly pagination: PaginationService,
     private readonly audit: AuditService,
     private readonly s3Service: S3Service,
+    private readonly utilityService: UtilityService,
   ) {}
 
-  // Row -> DTO. The bucket is private, so each logo gets a temporary signed link.
-  // Arrow property keeps `this` bound when passed as `map: this.toDto`.
-  private toDto = async (row: ClientLogoRow): Promise<ClientLogosResponseDto> => ({
+  // Database row -> response DTO.
+  // The bucket is private, so each logo receives a temporary signed URL.
+  private toDto = async (
+    row: ClientLogoRow,
+  ): Promise<ClientLogosResponseDto> => ({
     id: row.id,
     name: row.name,
     imageUrl: await this.s3Service.getSignedUrlObject(row.imageKey),
   });
 
-  getLogos(query: PaginationQueryDto): Promise<Page<ClientLogosResponseDto>> {
-    return this.pagination.paginate({
+  /**
+   * Get active client logos with bidirectional cursor pagination.
+   * Used by both public and admin endpoints.
+   */
+  async getLogos(query: ClientLogosPaginationQueryDto) {
+    const activeFilter = {
+      isDeleted: false,
+    };
+
+    const result = await this.pagination.paginate({
       order: CLIENT_ORDER,
       limit: query.limit ?? DEFAULT_LIMIT,
       cursor: query.cursor,
+      direction: query.direction ?? 'next',
+      where: activeFilter,
+      count: () =>
+        this.prisma.clientLogo.count({
+          where: activeFilter,
+        }),
       fetch: (args) =>
-        this.prisma.clientLogo.findMany({ ...args, select: LIST_SELECT }),
+        this.prisma.clientLogo.findMany({
+          ...args,
+          select: LIST_SELECT,
+        }),
       map: this.toDto,
     });
+
+    return this.utilityService.createResponse(
+      'success',
+      'Client Logos Fetched Successfully',
+      result.items,
+      result.pagination,
+    );
   }
 
+  /**
+   * Create a client logo.
+   */
   async createLogos(
     dto: CreateClientLogosDto,
     actor: Actor,
     image: Express.Multer.File,
-  ): Promise<ClientLogosResponseDto> {
-    // uploadObject already throws proper HTTP errors (400 for bad type, 500 for S3 failure)
+  ) {
+    // Upload to S3 before creating the database record.
     const imageKey = await this.s3Service.uploadImage(image);
 
     let created: ClientLogoRow;
+
     try {
       created = await this.prisma.clientLogo.create({
-        data: { name: dto.name, imageKey },
+        data: {
+          name: dto.name,
+          imageKey,
+        },
         select: ADMIN_SELECT,
       });
     } catch (error) {
       console.error('Prisma create failed:', error);
 
-      // Only runs if the DB insert failed, so the S3 file is orphaned and safe to remove
+      // Clean up the uploaded image if database creation fails.
       try {
         await this.s3Service.deleteObject(imageKey);
       } catch (cleanupError) {
-        console.error('Failed to clean up uploaded logo from S3:', cleanupError);
+        console.error(
+          'Failed to clean up uploaded logo from S3:',
+          cleanupError,
+        );
       }
 
-      throw new InternalServerErrorException('Failed to save client logo to database');
+      throw new InternalServerErrorException(
+        'Failed to save client logo to database',
+      );
     }
 
-    // The record now exists. Nothing below may delete the S3 file.
-    // Add audit logging here if needed, e.g.:
-    // await this.audit.log({ adminId: actor.adminId, ip: actor.ip, ... });
+    const createdLogo = await this.toDto(created);
 
-    return this.toDto(created);
+    // Actor information is retained for future audit logging.
+    void actor;
+
+    return this.utilityService.createResponse(
+      'success',
+      'Client logo created successfully',
+      createdLogo,
+    );
   }
 
+  /**
+   * Update client logo name, image, or both.
+   */
   async updateClientLogos(
     id: string,
     dto: UpdateClientLogosDto,
     actor: Actor,
     image?: Express.Multer.File,
-  ): Promise<ClientLogosResponseDto> {
+  ) {
     if (dto.name === undefined && !image) {
       throw new BadRequestException({
         error: 'validation_failed',
@@ -103,23 +178,41 @@ export class ClientLogosService {
       });
     }
 
-    const existing = await this.prisma.clientLogo.findUnique({
-      where: { id },
+    const existing = await this.prisma.clientLogo.findFirst({
+      where: {
+        id,
+        isDeleted: false,
+      },
       select: ADMIN_SELECT,
     });
+
     if (!existing) {
-      throw new NotFoundException({ error: 'not_found', message: 'Client logo not found.' });
+      throw new NotFoundException({
+        error: 'not_found',
+        message: 'Client logo not found.',
+      });
     }
 
-    // Upload the new image first. If this fails, nothing has changed yet.
-    const newKey = image ? await this.s3Service.uploadImage(image) : undefined;
+    // Upload the replacement image before changing the database.
+    const newKey = image
+      ? await this.s3Service.uploadImage(image)
+      : undefined;
 
-    // Only the fields that were sent
-    const data: { name?: string; imageKey?: string } = {};
-    if (dto.name !== undefined) data.name = dto.name;
-    if (newKey) data.imageKey = newKey;
+    const data: {
+      name?: string;
+      imageKey?: string;
+    } = {};
+
+    if (dto.name !== undefined) {
+      data.name = dto.name;
+    }
+
+    if (newKey) {
+      data.imageKey = newKey;
+    }
 
     let updated: ClientLogoRow;
+
     try {
       updated = await this.prisma.clientLogo.update({
         where: { id },
@@ -129,67 +222,112 @@ export class ClientLogosService {
     } catch (error) {
       console.error('Prisma update failed:', error);
 
-      // The new file is not attached to any logo, so remove it
+      // Clean up the replacement image if the database update fails.
       if (newKey) {
         try {
           await this.s3Service.deleteObject(newKey);
         } catch (cleanupError) {
-          console.error('Failed to clean up uploaded logo from S3:', cleanupError);
+          console.error(
+            'Failed to clean up uploaded logo from S3:',
+            cleanupError,
+          );
         }
       }
 
-      // Someone deleted this logo while we were working on it
       if ((error as { code?: string }).code === 'P2025') {
-        throw new NotFoundException({ error: 'not_found', message: 'Client logo not found.' });
+        throw new NotFoundException({
+          error: 'not_found',
+          message: 'Client logo not found.',
+        });
       }
-      throw new InternalServerErrorException('Failed to update client logo');
+
+      throw new InternalServerErrorException(
+        'Failed to update client logo',
+      );
     }
 
-    // The logo now points at the new image, so the old file is no longer needed.
-    // If this delete fails it only leaves an unused file behind, so it must not fail the request.
+    // Delete the old image only after the database update succeeds.
     if (newKey) {
       try {
         await this.s3Service.deleteObject(existing.imageKey);
       } catch (cleanupError) {
-        console.error('Failed to delete the old logo from S3:', cleanupError);
+        console.error(
+          'Failed to delete the old logo from S3:',
+          cleanupError,
+        );
       }
     }
 
-    // Add audit logging here if needed, same as in create
+    const updatedLogo = await this.toDto(updated);
 
-    return this.toDto(updated);
+    // Actor information is retained for future audit logging.
+    void actor;
+
+    return this.utilityService.createResponse(
+      'success',
+      'Client logo updated successfully',
+      updatedLogo,
+    );
   }
 
-  async deleteLogo(id: string, actor: Actor): Promise<void> {
-    const existing = await this.prisma.clientLogo.findUnique({
-      where: { id },
-      select: ADMIN_SELECT,
-    });
-    if (!existing) {
-      throw new NotFoundException({ error: 'not_found', message: 'Client logo not found.' });
-    }
-
-    // Delete the database record first, so a logo never points at a missing file
+  /**
+   * Soft-delete a client logo.
+   * The database record and S3 image are retained.
+   */
+  async deleteLogo(id: string, actor: Actor) {
     try {
-      await this.prisma.clientLogo.delete({ where: { id } });
-    } catch (error) {
-      console.error('Prisma delete failed:', error);
+      const result = await this.prisma.clientLogo.updateMany({
+        where: {
+          id,
+          isDeleted: false,
+        },
+        data: {
+          isDeleted: true,
+          deletedAt: new Date(),
+        },
+      });
 
-      // Someone else deleted this logo while we were working on it
-      if ((error as { code?: string }).code === 'P2025') {
-        throw new NotFoundException({ error: 'not_found', message: 'Client logo not found.' });
+      if (result.count === 0) {
+        throw new NotFoundException({
+          error: 'not_found',
+          message: 'Client logo not found.',
+        });
       }
-      throw new InternalServerErrorException('Failed to delete client logo');
-    }
 
-    // The record is gone, so the image file is no longer needed.
-    // If this delete fails it only leaves an unused file behind, so it must not fail the request.
-    try {
-      await this.s3Service.deleteObject(existing.imageKey);
-    } catch (cleanupError) {
-      console.error('Failed to delete the logo from S3:', cleanupError);
-    }
+      const deletedLogo = await this.prisma.clientLogo.findUnique({
+        where: { id },
+        select: {
+          id: true,
+          isDeleted: true,
+          deletedAt: true,
+        },
+      });
 
-    // Add audit logging here if needed, same as in create
+      if (!deletedLogo) {
+        throw new NotFoundException({
+          error: 'not_found',
+          message: 'Client logo not found.',
+        });
+      }
+
+      // Actor information is retained for future audit logging.
+      void actor;
+
+      return this.utilityService.createResponse(
+        'success',
+        'Client logo deleted successfully',
+        deletedLogo,
+      );
+    } catch (error) {
+      if (error instanceof NotFoundException) {
+        throw error;
+      }
+
+      console.error('Prisma soft-delete failed:', error);
+
+      throw new InternalServerErrorException(
+        'Failed to delete client logo',
+      );
+    }
   }
 }
