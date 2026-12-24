@@ -263,11 +263,15 @@ model Lead {
   phoneConsentAt DateTime?  @map("phone_consent_at") @db.Timestamptz(3)
   message        String?    @db.Text
   status         LeadStatus @default(new)
+  isDeleted      Boolean    @default(false) @map("is_deleted")
+  deletedAt      DateTime?  @map("deleted_at") @db.Timestamptz(3)
   receivedAt     DateTime   @default(now()) @map("received_at") @db.Timestamptz(3)
   updatedAt      DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@index([status, receivedAt(sort: Desc), id(sort: Desc)])
   @@index([receivedAt(sort: Desc), id(sort: Desc)])
+  @@index([isDeleted, receivedAt(sort: Desc), id(sort: Desc)])
+  @@index([isDeleted, status, receivedAt(sort: Desc), id(sort: Desc)])
   @@map("leads")
 }
 
