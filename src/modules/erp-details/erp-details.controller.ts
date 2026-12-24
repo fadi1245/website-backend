@@ -1,3 +1,4 @@
+
 import {
   BadRequestException,
   Body,
@@ -12,9 +13,11 @@ import {
   UploadedFile,
   UseInterceptors,
 } from '@nestjs/common';
+
 import {
   ApiBadRequestResponse,
   ApiBody,
+  ApiConflictResponse,
   ApiConsumes,
   ApiCreatedResponse,
   ApiForbiddenResponse,
@@ -28,34 +31,48 @@ import {
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 
+import { FileInterceptor } from '@nestjs/platform-express';
+import { unlink } from 'fs/promises';
+
 import { AdminRoute } from '../../core/decorators/admin-route.decorator';
+import { Public } from '../../core/decorators/public.decorator';
+
+import { installerUploadOptions } from '../../shared/utils/installer-upload.config';
+
 import { ErpDetailsService } from './erp-details.service';
 
 import {
+  CreateWebDto,
+  DeleteInstallerResponseDto,
+  GetInstallerResponseDto,
+  GetWebLinkResponseDto,
+  SaveWebLinkResponseDto,
   UpdateInstallerDto,
+  UpdateInstallerResponseDto,
   UploadInstallerDto,
-} from './dtos/create-installer.dto';
-import { FileInterceptor } from '@nestjs/platform-express';
-import { installerUploadOptions } from 'src/shared/utils/installer-upload.config';
-import { unlink } from 'fs/promises';
-import { GetInstallerResponseDto } from './dtos/installer-response.dto';
-import { Public } from 'src/core/decorators/public.decorator';
-import { CreateWebDto } from './dtos/create-web.dto';
-import { WebLinkResponseDto } from './dtos/web-link-resposne.dto';
-import { CreateWebLinkResponseDto } from './dtos/create-installer-response.dto';
+  UploadInstallerResponseDto,
+} from './dtos/erp-details.dto';
 
 @ApiTags('ERP Details')
 @Controller()
 export class ErpDetailsController {
-  constructor(private readonly erpDetailsService: ErpDetailsService) {}
+  constructor(
+    private readonly erpDetailsService: ErpDetailsService,
+  ) {}
+
+  // ======================================================
+  // Admin: upload installer
+  // ======================================================
 
   @AdminRoute('ERP Details')
   @Post('admin/erp-downloads/installer/upload')
-  @UseInterceptors(FileInterceptor('file', installerUploadOptions))
+  @UseInterceptors(
+    FileInterceptor('file', installerUploadOptions),
+  )
   @ApiOperation({
     summary: 'Upload ERP installer',
     description:
-      'Uploads a new ERP installer executable to S3 and saves its version and file metadata in the database. Only one current installer is maintained. The uploaded file is validated before storage.',
+      'Uploads a new ERP installer executable to S3 and saves its version and file metadata in the database. Only one installer can exist at a time. Delete the current installer before uploading a replacement.',
   })
   @ApiConsumes('multipart/form-data')
   @ApiBody({
@@ -71,7 +88,8 @@ export class ErpDetailsController {
         file: {
           type: 'string',
           format: 'binary',
-          description: 'ERP installer executable (.exe), maximum size 500 MB.',
+          description:
+            'ERP installer executable (.exe), maximum size 500 MB.',
         },
       },
       required: ['version', 'file'],
@@ -79,47 +97,23 @@ export class ErpDetailsController {
   })
   @ApiCreatedResponse({
     description: 'ERP installer uploaded successfully.',
-    schema: {
-      example: {
-        message: 'ERP installer uploaded successfully',
-        installer: {
-          id: 'd7b27d92-e744-44dc-ac16-445a5bb67ef9',
-          fileName: 'ERP-a1b2c3d4e5f6.exe',
-          version: '2.4.1',
-          sizeBytes: 115343360,
-          uploadedAt: '2026-11-19T05:30:00.000Z',
-        },
-      },
-    },
+    type: UploadInstallerResponseDto,
   })
   @ApiBadRequestResponse({
+    description: 'Missing file, invalid version, or invalid installer.',
+  })
+  @ApiConflictResponse({
     description:
-      'Missing file, invalid version, invalid executable, or file size exceeds the allowed limit.',
-    schema: {
-      example: {
-        statusCode: 400,
-        message: 'Invalid installer file',
-      },
-    },
+      'An installer already exists. Delete it before uploading a replacement.',
   })
   @ApiUnauthorizedResponse({
     description: 'Authentication is required or the token is invalid.',
-    schema: {
-      example: {
-        statusCode: 401,
-        message: 'Please sign in to continue.',
-      },
-    },
+  })
+  @ApiForbiddenResponse({
+    description: 'Invalid request origin or CSRF token.',
   })
   @ApiInternalServerErrorResponse({
-    description:
-      'Installer upload failed because of an unexpected S3 or database error.',
-    schema: {
-      example: {
-        statusCode: 500,
-        message: 'Failed to upload installer',
-      },
-    },
+    description: 'Unexpected S3 or database error.',
   })
   async uploadInstaller(
     @UploadedFile() file: Express.Multer.File,
@@ -128,141 +122,84 @@ export class ErpDetailsController {
     if (!file) {
       throw new BadRequestException('No installer file received');
     }
-  
-    console.log('INSTALLER TEMP FILE CREATED:', file.path);
-  
+
     try {
       return await this.erpDetailsService.uploadInstaller(file, dto);
     } finally {
       await unlink(file.path).catch(() => undefined);
-      console.log('INSTALLER TEMP FILE DELETED:', file.path);
     }
   }
+
+  // ======================================================
+  // Admin: get current installer
+  // ======================================================
 
   @AdminRoute('ERP Details')
   @Get('admin/erp-downloads/installer')
   @ApiOperation({
     summary: 'Get current ERP installer',
     description:
-      'Retrieves the currently uploaded ERP installer details for the admin panel. Returns installer as null if no installer has been uploaded.',
+      'Retrieves the currently uploaded installer. The installer property is null when no installer exists.',
   })
   @ApiOkResponse({
     description: 'Installer details retrieved successfully.',
     type: GetInstallerResponseDto,
-    schema: {
-      example: {
-        installer: {
-          id: 'd7b27d92-e744-44dc-ac16-445a5bb67ef9',
-          fileName: 'THIJAR-ERP-Setup.exe',
-          version: '2.4.1',
-          sizeBytes: 115343360,
-          uploadedAt: '2026-11-19T05:30:00.000Z',
-        },
-      },
-    },
   })
   @ApiUnauthorizedResponse({
     description: 'Authentication is required.',
-    schema: {
-      example: {
-        statusCode: 401,
-        message: 'Unauthorized',
-      },
-    },
-  })
-  @ApiForbiddenResponse({
-    description:
-      'The authenticated user does not have permission to access this resource.',
-    schema: {
-      example: {
-        statusCode: 403,
-        message: 'Forbidden resource',
-      },
-    },
   })
   @ApiInternalServerErrorResponse({
-    description:
-      'An unexpected server error occurred while retrieving the installer.',
-    schema: {
-      example: {
-        statusCode: 500,
-        message: 'Internal server error',
-      },
-    },
+    description: 'Unexpected server error.',
   })
-  async getInstaller(): Promise<GetInstallerResponseDto> {
+  async getInstaller() {
     return this.erpDetailsService.getInstaller();
   }
+
+  // ======================================================
+  // Admin: delete current installer
+  // ======================================================
 
   @AdminRoute('ERP Details')
   @Delete('admin/erp-downloads/installer')
   @ApiOperation({
     summary: 'Delete current ERP installer',
     description:
-      'Deletes the currently uploaded ERP installer from S3 and removes its database record. If no installer exists, returns 404.',
+      'Deletes the current installer database record and its S3 executable. A replacement can be uploaded after deletion.',
   })
   @ApiOkResponse({
     description: 'Installer deleted successfully.',
-    schema: {
-      example: {
-        message: 'Installer deleted successfully',
-      },
-    },
+    type: DeleteInstallerResponseDto,
   })
   @ApiNotFoundResponse({
     description: 'No installer release was found.',
-    schema: {
-      example: {
-        statusCode: 404,
-        message: 'Installer not found',
-        error: 'Not Found',
-      },
-    },
   })
   @ApiUnauthorizedResponse({
     description: 'Authentication is required.',
-    schema: {
-      example: {
-        statusCode: 401,
-        message: 'Unauthorized',
-      },
-    },
   })
   @ApiForbiddenResponse({
-    description:
-      'The authenticated user does not have permission to delete the installer.',
-    schema: {
-      example: {
-        statusCode: 403,
-        message: 'Forbidden resource',
-      },
-    },
+    description: 'Invalid request origin or CSRF token.',
   })
   @ApiInternalServerErrorResponse({
-    description:
-      'S3 deletion or database deletion failed. Check the error message to determine whether the file or database record remains.',
-    schema: {
-      example: {
-        statusCode: 500,
-        message: 'Could not delete file from s3',
-        error: 'Internal Server Error',
-      },
-    },
+    description: 'S3 or database deletion failed.',
   })
   async deleteInstaller() {
     return this.erpDetailsService.deleteInstaller();
   }
+
+  // ======================================================
+  // Admin: update installer version
+  // ======================================================
 
   @AdminRoute('ERP Details')
   @Patch('admin/erp-downloads/installer/:id')
   @ApiOperation({
     summary: 'Update ERP installer version',
     description:
-      'Updates only the version field of the current ERP installer. The executable file and its associated metadata remain unchanged.',
+      'Updates only the version field. The executable file and its associated metadata remain unchanged.',
   })
   @ApiParam({
     name: 'id',
-    description: 'Unique ID of the installer release',
+    description: 'Unique ID of the installer release.',
     example: 'd7b27d92-e744-44dc-ac16-445a5bb67ef9',
   })
   @ApiBody({
@@ -270,41 +207,22 @@ export class ErpDetailsController {
   })
   @ApiOkResponse({
     description: 'Installer version updated successfully.',
-    schema: {
-      example: {
-        message: 'Installer version updated successfully',
-        installer: {
-          id: 'd7b27d92-e744-44dc-ac16-445a5bb67ef9',
-          fileName: 'THIJAR-ERP-Setup.exe',
-          version: '2.5.0',
-          sizeBytes: 115343360,
-          uploadedAt: '2026-11-19T05:30:00.000Z',
-        },
-      },
-    },
+    type: UpdateInstallerResponseDto,
   })
   @ApiNotFoundResponse({
     description: 'Installer with the supplied ID was not found.',
-    schema: {
-      example: {
-        statusCode: 404,
-        message: 'Installer not found',
-        error: 'Not Found',
-      },
-    },
+  })
+  @ApiBadRequestResponse({
+    description: 'Invalid installer ID or request body.',
   })
   @ApiUnauthorizedResponse({
     description: 'Authentication is required.',
   })
   @ApiForbiddenResponse({
-    description:
-      'The authenticated user does not have permission to update the installer.',
-  })
-  @ApiBadRequestResponse({
-    description: 'Invalid request body or installer ID.',
+    description: 'Invalid request origin or CSRF token.',
   })
   @ApiInternalServerErrorResponse({
-    description: 'An unexpected server error occurred.',
+    description: 'Unexpected server error.',
   })
   async updateInstaller(
     @Param('id') id: string,
@@ -313,33 +231,31 @@ export class ErpDetailsController {
     return this.erpDetailsService.updateInstaller(id, dto);
   }
 
+  // ======================================================
+  // Public: download installer
+  // ======================================================
+
   @Public()
   @Get('erp-downloads/installer/download')
   @Redirect()
   @ApiOperation({
     summary: 'Download ERP installer',
     description:
-      'Generates a temporary signed S3 URL and redirects the visitor to download the current ERP installer. No authentication is required.',
+      'Generates a temporary signed S3 URL and redirects the visitor to download the current installer. No authentication is required.',
   })
   @ApiResponse({
     status: 302,
-    description: 'Redirects the visitor to the installer download URL.',
+    description: 'Redirects to the temporary installer download URL.',
   })
   @ApiNotFoundResponse({
     description: 'No ERP installer is currently available.',
-    schema: {
-      example: {
-        statusCode: 404,
-        message: 'Installer not found',
-        error: 'Not Found',
-      },
-    },
   })
   @ApiInternalServerErrorResponse({
     description: 'Could not generate the installer download URL.',
   })
   async downloadInstaller() {
-    const url = await this.erpDetailsService.getInstallerDownloadUrl();
+    const url =
+      await this.erpDetailsService.getInstallerDownloadUrl();
 
     return {
       url,
@@ -347,63 +263,91 @@ export class ErpDetailsController {
     };
   }
 
+  // ======================================================
+  // Admin: save website link
+  // ======================================================
+
   @AdminRoute('ERP Details')
   @Put('admin/web-link')
   @ApiOperation({
-    summary: 'Save Web Link',
+    summary: 'Save website link',
     description:
-      'Creates the web link if it does not exist, or updates it if it already exists.',
+      'Creates the website link if it does not exist, or updates the existing link.',
   })
-  @ApiBody({ type: CreateWebDto })
+  @ApiBody({
+    type: CreateWebDto,
+  })
   @ApiOkResponse({
-    description: 'Web link saved successfully',
-    type: CreateWebLinkResponseDto
+    description: 'Website link saved successfully.',
+    type: SaveWebLinkResponseDto,
   })
   @ApiBadRequestResponse({
-    description: 'Invalid web link provided',
+    description: 'Invalid website URL.',
   })
   @ApiUnauthorizedResponse({
-    description: 'Unauthorized',
+    description: 'Authentication is required.',
   })
   @ApiForbiddenResponse({
-    description: 'Forbidden',
+    description: 'Invalid request origin or CSRF token.',
   })
   @ApiInternalServerErrorResponse({
-    description: 'Failed to save web link',
+    description: 'Failed to save website link.',
   })
-  async createWebLink(@Body() dto: CreateWebDto) {
+  async createWebLink(
+    @Body() dto: CreateWebDto,
+  ) {
     return this.erpDetailsService.createWebLink(dto);
   }
+
+  // ======================================================
+  // Admin: get website link
+  // ======================================================
 
   @AdminRoute('ERP Details')
   @Get('admin/web-link')
   @ApiOperation({
-    summary: 'Get Web Link',
+    summary: 'Get website link',
     description: 'Retrieve the currently configured website link.',
   })
   @ApiOkResponse({
-    description: 'Web link retrieved successfully',
-    type: WebLinkResponseDto,
-  })  @ApiUnauthorizedResponse({
-    description: 'Authentication required or invalid token',
+    description: 'Website link retrieved successfully.',
+    type: GetWebLinkResponseDto,
   })
-  @ApiNotFoundResponse({ description: 'Web link not found' })
-  @ApiInternalServerErrorResponse({ description: 'Internal server error' })
+  @ApiUnauthorizedResponse({
+    description: 'Authentication required or invalid token.',
+  })
+  @ApiNotFoundResponse({
+    description: 'Website link not found.',
+  })
+  @ApiInternalServerErrorResponse({
+    description: 'Unexpected server error.',
+  })
   async getWebLink() {
     return this.erpDetailsService.getWebLink();
   }
 
+  // ======================================================
+  // Public: get website link
+  // ======================================================
+
   @Public()
   @Get('web-link')
+  @ApiTags('Public')
   @ApiOperation({
-    summary: 'Get Public Web Link',
-    description: 'Retrieve the website link for the public website.',
+    summary: 'Get public website link',
+    description:
+      'Retrieve the configured website link for public website visitors.',
   })
   @ApiOkResponse({
-    description: 'Web link retrieved successfully',
-    type: WebLinkResponseDto,
-  })  @ApiNotFoundResponse({ description: 'Web link not found' })
-  @ApiInternalServerErrorResponse({ description: 'Internal server error' })
+    description: 'Website link retrieved successfully.',
+    type: GetWebLinkResponseDto,
+  })
+  @ApiNotFoundResponse({
+    description: 'Website link not found.',
+  })
+  @ApiInternalServerErrorResponse({
+    description: 'Unexpected server error.',
+  })
   async getPublicWebLink() {
     return this.erpDetailsService.getWebLink();
   }
