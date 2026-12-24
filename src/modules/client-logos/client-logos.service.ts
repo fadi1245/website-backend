@@ -7,13 +7,13 @@ import {
 } from '@nestjs/common';
 
 import { PrismaService } from 'src/database/prisma.service';
-import { AuditService } from 'src/shared/utils/audit.service';
+import { AuditService } from 'src/shared/services/audit.service';
 import {
   PaginationService,
   SortField,
-} from 'src/shared/utils/pagination.service';
+} from 'src/shared/services/pagination.service';
 import { PaginationQueryDto } from 'src/shared/dtos/pagination-query.dto';
-import { S3Service } from 'src/shared/utils/S3.service';
+import { S3Service } from 'src/shared/services/S3.service';
 import { UtilityService } from 'src/shared/services/utility.service';
 
 import {
@@ -23,6 +23,7 @@ import {
 } from './dtos/client-logos.dto';
 
 import { ClientLogosPaginationQueryDto } from './dtos/client-logos-pagination-query.dto';
+import { CLIENT_LOGOS_DEFAULT_LIMIT, CLIENT_ORDER } from './constants/client-logos.constants';
 
 export interface Actor {
   adminId: string;
@@ -36,11 +37,7 @@ interface ClientLogoRow {
   imageKey: string;
 }
 
-const CLIENT_ORDER: SortField[] = [
-  { field: 'sortOrder', direction: 'asc', type: 'number' },
-  { field: 'createdAt', direction: 'asc', type: 'date' },
-  { field: 'id', direction: 'asc', type: 'string' },
-];
+
 
 const ADMIN_SELECT = {
   id: true,
@@ -54,7 +51,6 @@ const LIST_SELECT = {
   sortOrder: true,
 } as const;
 
-const DEFAULT_LIMIT = 100;
 
 @Injectable()
 export class ClientLogosService {
@@ -87,7 +83,7 @@ export class ClientLogosService {
 
     const result = await this.pagination.paginate({
       order: CLIENT_ORDER,
-      limit: query.limit ?? DEFAULT_LIMIT,
+      limit: query.limit ?? CLIENT_LOGOS_DEFAULT_LIMIT,
       cursor: query.cursor,
       direction: query.direction ?? 'next',
       where: activeFilter,

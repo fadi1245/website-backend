@@ -27,10 +27,9 @@ import type { AuthenticatedAdmin } from '../../core/interfaces/jwt-payload.inter
 import {
   getAuthCookieName,
   getAuthCookieOptions,
-} from '../../core/auth-cookie.config';
-import { generateCsrfToken } from '../../core/csrf-token.util';
+} from '../../config/security/auth-cookie.config';
 
-import { THROTTLE } from '../../shared/utils/throttle.constant';
+import { THROTTLE } from '../../shared/constants/throttle.constant';
 import { UtilityService } from '../../shared/services/utility.service';
 
 import { AuthService } from './auth.service';
@@ -39,6 +38,7 @@ import {
   LoginDto,
   MeApiResponseDto,
 } from './dtos/auth.dto';
+import { generateCsrfToken } from 'src/core/security/csrf-token.util';
 
 @ApiTags('Admin / Auth')
 @Controller('admin/auth')

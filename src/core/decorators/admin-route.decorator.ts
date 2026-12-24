@@ -2,7 +2,7 @@
 import { applyDecorators } from '@nestjs/common';
 import { ApiCookieAuth, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
-import { THROTTLE } from '../../shared/utils/throttle.constant';
+import { THROTTLE } from '../../shared/constants/throttle.constant';
 
 /**
  * Put on every admin route.

@@ -1,4 +1,3 @@
-
 import {
   ConflictException,
   Injectable,
@@ -6,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 
-import { S3Service } from '../../shared/utils/S3.service';
+import { S3Service } from '../../shared/services/S3.service';
 import { PrismaService } from '../../database/prisma.service';
 import { UtilityService } from '../../shared/services/utility.service';
 
@@ -16,7 +15,11 @@ import {
   UploadInstallerDto,
 } from './dtos/erp-details.dto';
 
-import { validateInstallerFile } from '../../shared/utils/installer-validation';
+import { validateInstallerFile } from './utils/installer-validation';
+import {
+  ERP_INSTALLER_ORDER_BY,
+  THIJAR_WEB_SETTING_KEY,
+} from './constants/erp-details.constants';
 
 @Injectable()
 export class ErpDetailsService {
@@ -30,15 +33,11 @@ export class ErpDetailsService {
    * Upload the single current ERP installer.
    * An existing installer must be deleted before uploading a replacement.
    */
-  async uploadInstaller(
-    file: Express.Multer.File,
-    dto: UploadInstallerDto,
-  ) {
+  async uploadInstaller(file: Express.Multer.File, dto: UploadInstallerDto) {
     // Enforce the single-installer rule at the backend level.
-    const existingInstaller =
-      await this.prisma.eRPInstallerRelease.findFirst({
-        select: { id: true },
-      });
+    const existingInstaller = await this.prisma.eRPInstallerRelease.findFirst({
+      select: { id: true },
+    });
 
     if (existingInstaller) {
       throw new ConflictException({
@@ -52,22 +51,19 @@ export class ErpDetailsService {
     const validationResult = await validateInstallerFile(file);
 
     // 2. Upload installer to S3.
-    const fileKey = await this.s3Service.uploadInstallerFromDisk(
-      file.path,
-    );
+    const fileKey = await this.s3Service.uploadInstallerFromDisk(file.path);
 
     try {
       // 3. Save release record to PostgreSQL.
-      const release =
-        await this.prisma.eRPInstallerRelease.create({
-          data: {
-            version: dto.version,
-            fileName: file.originalname,
-            fileKey,
-            sizeBytes: validationResult.sizeBytes,
-            checksumSha256: validationResult.checksumSha256,
-          },
-        });
+      const release = await this.prisma.eRPInstallerRelease.create({
+        data: {
+          version: dto.version,
+          fileName: file.originalname,
+          fileKey,
+          sizeBytes: validationResult.sizeBytes,
+          checksumSha256: validationResult.checksumSha256,
+        },
+      });
 
       return this.utilityService.createResponse(
         'success',
@@ -94,20 +90,16 @@ export class ErpDetailsService {
    * Get the current ERP installer.
    */
   async getInstaller() {
-    const installer =
-      await this.prisma.eRPInstallerRelease.findFirst({
-        orderBy: [
-          { uploadedAt: 'desc' },
-          { id: 'desc' },
-        ],
-        select: {
-          id: true,
-          fileName: true,
-          version: true,
-          sizeBytes: true,
-          uploadedAt: true,
-        },
-      });
+    const installer = await this.prisma.eRPInstallerRelease.findFirst({
+      orderBy: ERP_INSTALLER_ORDER_BY,
+      select: {
+        id: true,
+        fileName: true,
+        version: true,
+        sizeBytes: true,
+        uploadedAt: true,
+      },
+    });
 
     return this.utilityService.createResponse(
       'success',
@@ -120,17 +112,13 @@ export class ErpDetailsService {
    * Delete the current installer from the database and S3.
    */
   async deleteInstaller() {
-    const installer =
-      await this.prisma.eRPInstallerRelease.findFirst({
-        orderBy: [
-          { uploadedAt: 'desc' },
-          { id: 'desc' },
-        ],
-        select: {
-          id: true,
-          fileKey: true,
-        },
-      });
+    const installer = await this.prisma.eRPInstallerRelease.findFirst({
+      orderBy: ERP_INSTALLER_ORDER_BY,
+      select: {
+        id: true,
+        fileKey: true,
+      },
+    });
 
     if (!installer) {
       throw new NotFoundException({
@@ -167,14 +155,10 @@ export class ErpDetailsService {
   /**
    * Update only the current installer's version.
    */
-  async updateInstaller(
-    id: string,
-    dto: UpdateInstallerDto,
-  ) {
-    const installer =
-      await this.prisma.eRPInstallerRelease.findUnique({
-        where: { id },
-      });
+  async updateInstaller(id: string, dto: UpdateInstallerDto) {
+    const installer = await this.prisma.eRPInstallerRelease.findUnique({
+      where: { id },
+    });
 
     if (!installer) {
       throw new NotFoundException({
@@ -183,20 +167,19 @@ export class ErpDetailsService {
       });
     }
 
-    const updatedInstaller =
-      await this.prisma.eRPInstallerRelease.update({
-        where: { id },
-        data: {
-          version: dto.version,
-        },
-        select: {
-          id: true,
-          fileName: true,
-          version: true,
-          sizeBytes: true,
-          uploadedAt: true,
-        },
-      });
+    const updatedInstaller = await this.prisma.eRPInstallerRelease.update({
+      where: { id },
+      data: {
+        version: dto.version,
+      },
+      select: {
+        id: true,
+        fileName: true,
+        version: true,
+        sizeBytes: true,
+        uploadedAt: true,
+      },
+    });
 
     return this.utilityService.createResponse(
       'success',
@@ -209,16 +192,12 @@ export class ErpDetailsService {
    * Generate a temporary public download URL for the current installer.
    */
   async getInstallerDownloadUrl(): Promise<string> {
-    const installer =
-      await this.prisma.eRPInstallerRelease.findFirst({
-        orderBy: [
-          { uploadedAt: 'desc' },
-          { id: 'desc' },
-        ],
-        select: {
-          fileKey: true,
-        },
-      });
+    const installer = await this.prisma.eRPInstallerRelease.findFirst({
+      orderBy: ERP_INSTALLER_ORDER_BY,
+      select: {
+        fileKey: true,
+      },
+    });
 
     if (!installer) {
       throw new NotFoundException({
@@ -227,9 +206,7 @@ export class ErpDetailsService {
       });
     }
 
-    return this.s3Service.getInstallerDownloadUrl(
-      installer.fileKey,
-    );
+    return this.s3Service.getInstallerDownloadUrl(installer.fileKey);
   }
 
   /**
@@ -239,10 +216,10 @@ export class ErpDetailsService {
     try {
       const WebLink = await this.prisma.siteSetting.upsert({
         where: {
-          key: 'thijar_web',
+          key: THIJAR_WEB_SETTING_KEY,
         },
         create: {
-          key: 'thijar_web',
+          key: THIJAR_WEB_SETTING_KEY,
           value: dto.WebLink,
         },
         update: {
@@ -258,9 +235,7 @@ export class ErpDetailsService {
     } catch (error) {
       console.error('Failed to save web link:', error);
 
-      throw new InternalServerErrorException(
-        'Failed to save web link',
-      );
+      throw new InternalServerErrorException('Failed to save web link');
     }
   }
 
@@ -271,7 +246,7 @@ export class ErpDetailsService {
   async getWebLink() {
     const webLink = await this.prisma.siteSetting.findUnique({
       where: {
-        key: 'thijar_web',
+        key: THIJAR_WEB_SETTING_KEY,
       },
       select: {
         value: true,
@@ -296,4 +271,3 @@ export class ErpDetailsService {
     );
   }
 }
- 

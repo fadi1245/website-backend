@@ -7,11 +7,11 @@ import {
 import { isEmail } from 'class-validator';
 
 import { PrismaService } from '../../database/prisma.service';
-import { AuditService } from '../../shared/utils/audit.service';
+import { AuditService } from '../../shared/services/audit.service';
 import {
   PaginationService,
   SortField,
-} from '../../shared/utils/pagination.service';
+} from '../../shared/services/pagination.service';
 import { UtilityService } from '../../shared/services/utility.service';
 
 import {
@@ -23,6 +23,7 @@ import {
 } from './dtos/contact-info.dto';
 
 import { ContactInfoPaginationQueryDto } from './dtos/contact-info-pagination-query.dto';
+import { CONTACT_INFO_DEFAULT_LIMIT, CONTACT_ORDER } from './constants/contact-info.constants';
 
 /** Who made the change, for the audit log. */
 export interface Actor {
@@ -30,11 +31,7 @@ export interface Actor {
   ip?: string;
 }
 
-const CONTACT_ORDER: SortField[] = [
-  { field: 'sortOrder', direction: 'asc', type: 'number' },
-  { field: 'createdAt', direction: 'asc', type: 'date' },
-  { field: 'id', direction: 'asc', type: 'string' },
-];
+
 
 const ADMIN_SELECT = {
   id: true,
@@ -68,7 +65,6 @@ const toPublic = (
   value: row.value,
 });
 
-const DEFAULT_LIMIT = 100;
 
 @Injectable()
 export class ContactInfoService {
@@ -87,7 +83,7 @@ export class ContactInfoService {
 
     const result = await this.pagination.paginate({
       order: CONTACT_ORDER,
-      limit: query.limit ?? DEFAULT_LIMIT,
+      limit: query.limit ?? CONTACT_INFO_DEFAULT_LIMIT,
       cursor: query.cursor,
       direction: query.direction ?? 'next',
       where: activeFilter,
@@ -120,7 +116,7 @@ export class ContactInfoService {
 
     const result = await this.pagination.paginate({
       order: CONTACT_ORDER,
-      limit: query.limit ?? DEFAULT_LIMIT,
+      limit: query.limit ?? CONTACT_INFO_DEFAULT_LIMIT,
       cursor: query.cursor,
       direction: query.direction ?? 'next',
       where: activeFilter,

@@ -34,7 +34,7 @@ import { FileInterceptor } from '@nestjs/platform-express';
 
 import { Public } from 'src/core/decorators/public.decorator';
 import { AdminRoute } from 'src/core/decorators/admin-route.decorator';
-import { applicationUploadOptions } from 'src/shared/utils/application-upload.config';
+import { applicationUploadOptions } from 'src/modules/job-applicaiton/utils/application-upload.config';
 
 import { JobApplicationService } from './job-application.service';
 

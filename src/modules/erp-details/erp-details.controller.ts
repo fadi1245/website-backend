@@ -37,7 +37,6 @@ import { unlink } from 'fs/promises';
 import { AdminRoute } from '../../core/decorators/admin-route.decorator';
 import { Public } from '../../core/decorators/public.decorator';
 
-import { installerUploadOptions } from '../../shared/utils/installer-upload.config';
 
 import { ErpDetailsService } from './erp-details.service';
 
@@ -52,6 +51,7 @@ import {
   UploadInstallerDto,
   UploadInstallerResponseDto,
 } from './dtos/erp-details.dto';
+import { installerUploadOptions } from './utils/installer-upload.config';
 
 @ApiTags('ERP Details')
 @Controller()

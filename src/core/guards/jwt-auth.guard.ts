@@ -15,9 +15,9 @@ import {
   AuthenticatedRequest,
   JwtPayload,
 } from '../interfaces/jwt-payload.interface';
-import { getSessionLimits, nowInSeconds } from '../session.config';
-import { getAuthCookieName } from '../auth-cookie.config';
-import { verifyCsrfToken } from '../csrf-token.util';
+import { getSessionLimits, nowInSeconds } from '../../config/security/session.config';
+import { getAuthCookieName } from '../../config/security/auth-cookie.config';
+import { verifyCsrfToken } from '../security/csrf-token.util';
 
 /**
  * Global guard: every route requires a valid admin token unless it is @Public().

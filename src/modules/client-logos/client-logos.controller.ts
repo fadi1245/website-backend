@@ -56,8 +56,7 @@ import { Public } from 'src/core/decorators/public.decorator';
 
 // File validation configuration
 
-const MAX_FILE_SIZE = 2 * 1024 * 1024;
-const ALLOWED_MIME_REGEX = /^image\/(jpeg|png|webp)$/;
+import {ALLOWED_MIME_REGEX, MAX_FILE_SIZE} from './constants/client-logos.constants'
 
 // Shared image validation pipe for create and update.
 

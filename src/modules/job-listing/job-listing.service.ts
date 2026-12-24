@@ -7,7 +7,7 @@ import {
   } from '@nestjs/common';
   
   import { PrismaService } from 'src/database/prisma.service';
-  import { PaginationService, SortField } from 'src/shared/utils/pagination.service';
+  import { PaginationService, SortField } from 'src/shared/services/pagination.service';
   import { UtilityService } from 'src/shared/services/utility.service';
   
   import {
@@ -15,13 +15,10 @@ import {
     JobListingQueryDto,
     UpdateJobListingDto,
   } from './dtos/job-listing.dto';
+import { JOB_LISTINGS_DEFAULT_LIMIT, JOBS_ORDER } from './constants/job-listing.constants';
   
   // Preserve the existing Thijar sorting order.
   
-  const JOBS_ORDER: SortField[] = [
-    { field: 'createdAt', direction: 'asc', type: 'date' },
-    { field: 'id', direction: 'asc', type: 'string' },
-  ];
   
   const JOB_SELECT = {
     id: true,
@@ -152,7 +149,7 @@ import {
   
         const result = await this.pagination.paginate({
           order: JOBS_ORDER,
-          limit: query.limit ?? 20,
+          limit: query.limit ?? JOB_LISTINGS_DEFAULT_LIMIT,
           cursor: query.cursor,
           direction: query.direction ?? 'next',
   

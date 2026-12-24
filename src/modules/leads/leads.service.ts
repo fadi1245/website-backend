@@ -9,7 +9,7 @@ import { PrismaService } from 'src/database/prisma.service';
 import {
   PaginationService,
   SortField,
-} from 'src/shared/utils/pagination.service';
+} from 'src/shared/services/pagination.service';
 import { UtilityService } from 'src/shared/services/utility.service';
 import { EmailService } from 'src/shared/email/email.service';
 
@@ -18,19 +18,8 @@ import {
   LeadsQueryDto,
   UpdateLeadsDto,
 } from './dtos/leads.dto';
+import { LEADS_DEFAULT_LIMIT, LEADS_ORDER } from './constants/leads.constants';
 
-const LEADS_ORDER: SortField[] = [
-  {
-    field: 'receivedAt',
-    direction: 'desc',
-    type: 'date',
-  },
-  {
-    field: 'id',
-    direction: 'desc',
-    type: 'string',
-  },
-];
 
 const LEAD_LIST_SELECT = {
   id: true,
@@ -193,7 +182,7 @@ export class LeadsService {
     try {
       const result = await this.pagination.paginate({
         order: LEADS_ORDER,
-        limit: query.limit ?? 20,
+        limit: query.limit ?? LEADS_DEFAULT_LIMIT,
         cursor: query.cursor,
         direction: query.direction ?? 'next',
 

@@ -16,22 +16,12 @@ import {
 import {
   PaginationService,
   type SortField,
-} from 'src/shared/utils/pagination.service';
-import { S3Service } from 'src/shared/utils/S3.service';
+} from 'src/shared/services/pagination.service';
+import { S3Service } from 'src/shared/services/S3.service';
 import { UtilityService } from 'src/shared/services/utility.service';
+import { APPLICATIONS_DEFAULT_LIMIT, APPLICATIONS_ORDER } from './constants/job-application.constants';
 
-const APPLICATIONS_ORDER: SortField[] = [
-  {
-    field: 'appliedAt',
-    direction: 'desc',
-    type: 'date',
-  },
-  {
-    field: 'id',
-    direction: 'desc',
-    type: 'string',
-  },
-];
+
 
 const CREATED_APPLICATION_SELECT = {
   id: true,
@@ -231,7 +221,7 @@ export class JobApplicationService {
 
     const result = await this.pagination.paginate({
       order: APPLICATIONS_ORDER,
-      limit: query.limit ?? 20,
+      limit: query.limit ?? APPLICATIONS_DEFAULT_LIMIT,
       cursor: query.cursor,
       direction: query.direction ?? 'next',
 

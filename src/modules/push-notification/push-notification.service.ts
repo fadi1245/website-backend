@@ -12,28 +12,17 @@ import { PrismaService } from 'src/database/prisma.service';
 import {
   PaginationService,
   SortField,
-} from 'src/shared/utils/pagination.service';
+} from 'src/shared/services/pagination.service';
 import { UtilityService } from 'src/shared/services/utility.service';
 
-import { OneSignalService } from './onesignal.service';
+import { OneSignalService } from '../../shared/services/onesignal.service';
 
 import {
   PushNotificationsQueryDto,
   SendPushNotificationDto,
 } from './dtos/push-notification.dto';
+import { PUSH_NOTIFICATIONS_DEFAULT_LIMIT, PUSH_NOTIFICATIONS_ORDER } from './constants/push-notification.constants';
 
-const PUSH_NOTIFICATIONS_ORDER: SortField[] = [
-  {
-    field: 'createdAt',
-    direction: 'desc',
-    type: 'date',
-  },
-  {
-    field: 'id',
-    direction: 'desc',
-    type: 'string',
-  },
-];
 
 const PUSH_NOTIFICATION_LIST_SELECT = {
   id: true,
@@ -205,7 +194,7 @@ export class PushNotificationsService {
     try {
       const result = await this.pagination.paginate({
         order: PUSH_NOTIFICATIONS_ORDER,
-        limit: query.limit ?? 20,
+        limit: query.limit ?? PUSH_NOTIFICATIONS_DEFAULT_LIMIT,        
         cursor: query.cursor,
         direction: query.direction ?? 'next',
 
