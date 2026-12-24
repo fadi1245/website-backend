@@ -56,6 +56,15 @@ enum LeadStatus {
   closed
 }
 
+enum ApplicationStatus {
+  pending
+  contacted
+  rejected
+  onboarded
+
+  @@map("application_status")
+}
+
 /**
  * ------------------------------------------------------------------
  */
@@ -208,27 +217,28 @@ model Job {
 }
 
 model Application {
-  id            String   @id @default(uuid()) @db.Uuid
-  // Null if the job was deleted; jobTitle keeps the title as it was when they applied.
-  jobId         String?  @map("job_id") @db.Uuid
-  jobTitle      String   @map("job_title")
+  id            String            @id @default(uuid()) @db.Uuid
+  jobId         String?           @map("job_id") @db.Uuid
+  jobTitle      String            @map("job_title")
   name          String
   email         String
   phone         String
-  coverNote     String   @default("") @map("cover_note") @db.Text
-  // CVs are personal documents: stored in the PRIVATE bucket, served only to
-  // the logged-in admin through short-lived presigned URLs.
-  cvKey         String   @map("cv_key")
-  cvFileName    String   @map("cv_file_name")
-  cvContentType String   @map("cv_content_type")
-  cvSizeBytes   Int      @map("cv_size_bytes")
-  appliedAt     DateTime @default(now()) @map("applied_at") @db.Timestamptz(3)
+  coverNote     String            @default("") @map("cover_note") @db.Text
+  cvKey         String            @map("cv_key")
+  cvFileName    String            @map("cv_file_name")
+  cvContentType String            @map("cv_content_type")
+  cvSizeBytes   Int               @map("cv_size_bytes")
+  status        ApplicationStatus @default(pending)
+  isDeleted     Boolean           @default(false) @map("is_deleted")
+  deletedAt     DateTime?         @map("deleted_at") @db.Timestamptz(3)
+  appliedAt     DateTime          @default(now()) @map("applied_at") @db.Timestamptz(3)
 
   job Job? @relation(fields: [jobId], references: [id], onDelete: SetNull)
 
-  // Cursor pagination: keyset order (appliedAt desc, id desc), optionally filtered by job.
   @@index([jobId, appliedAt(sort: Desc), id(sort: Desc)])
   @@index([appliedAt(sort: Desc), id(sort: Desc)])
+  @@index([isDeleted, appliedAt(sort: Desc), id(sort: Desc)])
+  @@index([isDeleted, status, appliedAt(sort: Desc), id(sort: Desc)])
   @@map("applications")
 }
 

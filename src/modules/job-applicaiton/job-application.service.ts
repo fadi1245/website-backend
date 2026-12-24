@@ -4,36 +4,100 @@ import {
   InternalServerErrorException,
   NotFoundException,
 } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+
 import { PrismaService } from 'src/database/prisma.service';
+
+import {
+  ApplicationQueryDto,
+  CreateApplicationDto,
+  UpdateApplicationStatusDto,
+} from './dtos/job-application.dto';
+import {
+  PaginationService,
+  type SortField,
+} from 'src/shared/utils/pagination.service';
 import { S3Service } from 'src/shared/utils/S3.service';
-import { ApplicationQueryDto, CreateApplicationDto } from './dtos/job-application.dto';
-import { PaginationService, SortField } from 'src/shared/utils/pagination.service';
+import { UtilityService } from 'src/shared/services/utility.service';
 
 const APPLICATIONS_ORDER: SortField[] = [
-    { field: 'appliedAt', direction: 'desc', type: 'date' },
-    { field: 'id', direction: 'desc', type: 'string' },
-  ];
+  {
+    field: 'appliedAt',
+    direction: 'desc',
+    type: 'date',
+  },
+  {
+    field: 'id',
+    direction: 'desc',
+    type: 'string',
+  },
+];
+
+const CREATED_APPLICATION_SELECT = {
+  id: true,
+  jobId: true,
+  jobTitle: true,
+  name: true,
+  email: true,
+  phone: true,
+  coverNote: true,
+  cvFileName: true,
+  cvContentType: true,
+  cvSizeBytes: true,
+  status: true,
+  appliedAt: true,
+} satisfies Prisma.ApplicationSelect;
+
+const APPLICATION_DETAILS_SELECT = {
+  id: true,
+  jobTitle: true,
+  name: true,
+  email: true,
+  phone: true,
+  coverNote: true,
+  status: true,
+  appliedAt: true,
+} satisfies Prisma.ApplicationSelect;
+
+const APPLICATION_LIST_SELECT = {
+  id: true,
+  name: true,
+  jobTitle: true,
+  phone: true,
+  appliedAt: true,
+  status: true,
+} satisfies Prisma.ApplicationSelect;
+
+
 @Injectable()
 export class JobApplicationService {
   constructor(
-    private readonly s3Service: S3Service,
     private readonly prisma: PrismaService,
     private readonly pagination: PaginationService,
+    private readonly s3Service: S3Service,
+    private readonly utilityService: UtilityService,
   ) {}
 
+  /**
+   * Public application submission.
+   *
+   * Applicants can submit an application but cannot modify it afterwards.
+   * The initial status is provided by the Prisma default: pending.
+   */
   async createApplication(
     file: Express.Multer.File,
     dto: CreateApplicationDto,
   ) {
-    // 1. Check whether a CV was provided
     if (!file) {
-      throw new BadRequestException('CV is required');
+      throw new BadRequestException('No CV file received');
     }
 
-    // 2. Find the job listing
-    const job = await this.prisma.job.findUnique({
+    // A new application can only be submitted for an existing,
+    // non-deleted job listing that is currently open.
+    const job = await this.prisma.job.findFirst({
       where: {
         id: dto.jobId,
+        isDeleted: false,
       },
       select: {
         id: true,
@@ -46,18 +110,17 @@ export class JobApplicationService {
       throw new NotFoundException('Job listing not found');
     }
 
-    // 3. Check whether the job is open
     if (job.status !== 'open') {
       throw new BadRequestException(
-        'Applications are not currently accepted for this job',
+        'Applications are closed for this job listing',
       );
     }
 
-    // 4. Upload CV to S3
-    const cv = await this.s3Service.uploadApplicationCv(file);
+    // Upload the CV to private S3 storage.
+    const uploadedCv = await this.s3Service.uploadApplicationCv(file);
+
 
     try {
-      // 5. Save application details in PostgreSQL
       const application = await this.prisma.application.create({
         data: {
           jobId: job.id,
@@ -66,175 +129,73 @@ export class JobApplicationService {
           email: dto.email,
           phone: dto.phone,
           coverNote: dto.coverNote ?? '',
-
-          cvKey: cv.cvKey,
-          cvFileName: cv.cvFileName,
-          cvContentType: cv.cvContentType,
-          cvSizeBytes: cv.cvSizeBytes,
+          cvKey: uploadedCv.cvKey,
+          cvFileName: file.originalname,
+          cvContentType: file.mimetype,
+          cvSizeBytes: file.size,
         },
-        select: {
-          id: true,
-          jobId: true,
-          jobTitle: true,
-          name: true,
-          email: true,
-          phone: true,
-          coverNote: true,
-          cvFileName: true,
-          cvContentType: true,
-          cvSizeBytes: true,
-          appliedAt: true,
-        },
+        select: CREATED_APPLICATION_SELECT,
       });
 
-      return {
-        message: 'Application submitted successfully',
-        application,
-      };
+      return this.utilityService.createResponse(
+        'success',
+        'Application submitted successfully',
+        { application },
+      );
     } catch (error) {
-      // 6. Database failed after S3 upload.
-      // Remove the uploaded CV to avoid orphaned files.
+      console.error('Application creation failed:', error);
+
+      // Avoid leaving an orphaned CV if the database insert fails.
       try {
-        await this.s3Service.deleteObject(cv.cvKey);
+        await this.s3Service.deleteObject(uploadedCv.cvKey);
       } catch (cleanupError) {
         console.error(
-          'Failed to cleanup application CV from S3:',
-          cv.cvKey,
+          'Failed to clean up application CV from S3:',
           cleanupError,
         );
       }
 
-      console.error('Failed to create application:', error);
-
-      throw new InternalServerErrorException('Failed to submit application');
+      throw new InternalServerErrorException(
+        'Failed to submit application',
+      );
     }
   }
 
+  /**
+   * Admin: retrieve an active application.
+   */
   async getApplicationById(id: string) {
-    try {
-      const application = await this.prisma.application.findUnique({
-        where: {
-          id,
-        },
-        select: {
-          id: true,
-          jobTitle: true,
-          name: true,
-          email: true,
-          phone: true,
-          coverNote: true,
-          appliedAt: true,
-        },
-      });
-
-      if (!application) {
-        throw new NotFoundException('Application not found');
-      }
-
-      return {
-        application,
-      };
-    } catch (error) {
-      if (error instanceof NotFoundException) {
-        throw error;
-      }
-
-      console.error('Failed to fetch application:', error);
-
-      throw new InternalServerErrorException('Failed to fetch application');
-    }
-  }
-
-
-async getApplicationCvDownloadUrl(id: string) {
-    try {
-      // 1. Find application and retrieve its CV key
-      const application = await this.prisma.application.findUnique({
-        where: {
-          id,
-        },
-        select: {
-          cvKey: true,
-        },
-      });
-  
-      if (!application) {
-        throw new NotFoundException('Application not found');
-      }
-  
-      // 2. Generate temporary S3 download URL
-      const cvDownloadUrl =
-        await this.s3Service.getApplicationCvUrl(application.cvKey);
-  
-      // 3. Return download URL
-      return {
-        cvDownloadUrl,
-      };
-  
-    } catch (error) {
-      if (error instanceof NotFoundException) {
-        throw error;
-      }
-  
-      console.error('Failed to generate application CV URL:', error);
-  
-      throw new InternalServerErrorException(
-        'Failed to generate CV download URL',
-      );
-    }
-  }
-
-
-async getAllApplications(query: ApplicationQueryDto) {
-    try {
-      return await this.pagination.paginate({
-        order: APPLICATIONS_ORDER,
-        limit: query.limit ?? 20,
-        cursor: query.cursor,
-  
-        fetch: (args) =>
-          this.prisma.application.findMany({
-            ...args,
-            select: {
-              id: true,
-              name: true,
-              jobTitle: true,
-              phone: true,
-              appliedAt: true,
-            },
-          }),
-  
-        map: (row) => ({
-          id: row.id,
-          name: row.name,
-          jobTitle: row.jobTitle,
-          phone: row.phone,
-          appliedAt: row.appliedAt,
-        }),
-      });
-    } catch (error) {
-      if (error instanceof BadRequestException) {
-        throw error;
-      }
-  
-      console.error('Failed to fetch applications:', error);
-  
-      throw new InternalServerErrorException(
-        'Failed to fetch applications',
-      );
-    }
-  }
-  
-  
-async deleteApplication(id: string) {
-    // 1. Find application and retrieve CV key
-    const application = await this.prisma.application.findUnique({
+    const application = await this.prisma.application.findFirst({
       where: {
         id,
+        isDeleted: false,
+      },
+      select: APPLICATION_DETAILS_SELECT,
+    });
+
+    if (!application) {
+      throw new NotFoundException('Application not found');
+    }
+
+    return this.utilityService.createResponse(
+      'success',
+      'Application fetched successfully',
+      { application },
+    );
+  }
+
+  /**
+   * Admin: generate a temporary S3 URL for an active application's CV.
+   */
+  async getApplicationCvDownloadUrl(id: string) {
+    const application = await this.prisma.application.findFirst({
+      where: {
+        id,
+        isDeleted: false,
       },
       select: {
-        id: true,
         cvKey: true,
+        cvFileName: true,
       },
     });
   
@@ -242,31 +203,140 @@ async deleteApplication(id: string) {
       throw new NotFoundException('Application not found');
     }
   
-    // 2. Delete CV from S3
-    await this.s3Service.deleteObject(application.cvKey);
+    const cvDownloadUrl = await this.s3Service.getApplicationCvUrl(
+      application.cvKey,
+      application.cvFileName,
+    );
   
-    // 3. Delete application record from PostgreSQL
-    try {
-      await this.prisma.application.delete({
-        where: {
-          id: application.id,
-        },
-      });
-    } catch (error) {
-      console.error(
-        'CV deleted from S3, but application database deletion failed:',
-        application.id,
-        error,
-      );
-  
-      throw new InternalServerErrorException(
-        'CV was deleted from storage, but application record could not be deleted',
-      );
-    }
-  
-    return {
-      message: 'Application deleted successfully',
-    };
+    return this.utilityService.createResponse(
+      'success',
+      'CV download URL generated successfully',
+      { cvDownloadUrl },
+    );
   }
-  
+
+  /**
+   * Admin: retrieve applications using cursor-based pagination.
+   *
+   * Deleted applications are excluded.
+   * An optional status query parameter filters the results.
+   */
+  async getAllApplications(query: ApplicationQueryDto) {
+    const where: Prisma.ApplicationWhereInput = {
+      isDeleted: false,
+      ...(query.status !== undefined && {
+        status: query.status,
+      }),
+    };
+
+    const result = await this.pagination.paginate({
+      order: APPLICATIONS_ORDER,
+      limit: query.limit ?? 20,
+      cursor: query.cursor,
+      direction: query.direction ?? 'next',
+
+      where,
+
+      count: () =>
+        this.prisma.application.count({
+          where,
+        }),
+
+      fetch: (args) =>
+        this.prisma.application.findMany({
+          ...args,
+          select: APPLICATION_LIST_SELECT,
+        }),
+
+      map: (application) => application,
+    });
+
+    return this.utilityService.createResponse(
+      'success',
+      'Applications fetched successfully',
+      result.items,
+      result.pagination,
+    );
+  }
+
+  /**
+   * Admin: update only the application status.
+   *
+   * Applicant information, CV metadata and uploaded files
+   * cannot be modified through this operation.
+   */
+  async updateApplicationStatus(
+    id: string,
+    dto: UpdateApplicationStatusDto,
+  ) {
+    const result = await this.prisma.application.updateMany({
+      where: {
+        id,
+        isDeleted: false,
+      },
+      data: {
+        status: dto.status,
+      },
+    });
+
+    if (result.count === 0) {
+      throw new NotFoundException('Application not found');
+    }
+
+    const application = await this.prisma.application.findFirst({
+      where: {
+        id,
+        isDeleted: false,
+      },
+      select: {
+        id: true,
+        status: true,
+      },
+    });
+
+    if (!application) {
+      throw new NotFoundException('Application not found');
+    }
+
+    return this.utilityService.createResponse(
+      'success',
+      'Application status updated successfully',
+      { application },
+    );
+  }
+
+  /**
+   * Admin: soft-delete an application.
+   *
+   * The application record and CV in S3 are retained.
+   * The application is excluded from normal list/detail/CV access.
+   */
+  async deleteApplication(id: string) {
+    const deletedAt = new Date();
+
+    const result = await this.prisma.application.updateMany({
+      where: {
+        id,
+        isDeleted: false,
+      },
+      data: {
+        isDeleted: true,
+        deletedAt,
+      },
+    });
+
+    if (result.count === 0) {
+      throw new NotFoundException('Application not found');
+    }
+
+    return this.utilityService.createResponse(
+      'success',
+      'Application deleted successfully',
+      {
+        id,
+        isDeleted: true,
+        deletedAt,
+      },
+    );
+  }
 }

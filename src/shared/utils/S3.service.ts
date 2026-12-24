@@ -214,16 +214,48 @@ export class S3Service {
         }
       }
 
-      async getApplicationCvUrl(key: string): Promise<string> {
+      async getApplicationCvUrl(
+        key: string,
+        fileName: string,
+      ): Promise<string> {
         if (!key || !key.startsWith('job-applications/')) {
           throw new BadRequestException('Invalid application CV key');
         }
+      
+        if (!fileName) {
+          throw new BadRequestException('Invalid application CV filename');
+        }
+      
+        // Remove directory components and potentially unsafe header characters.
+        const safeFileName =
+          fileName
+            .replace(/\\/g, '/')
+            .split('/')
+            .pop()
+            ?.replace(/[\r\n\0]/g, '')
+            .trim() || 'application-cv.pdf';
+      
+        // ASCII fallback for older browsers.
+        const fallbackFileName = safeFileName
+          .replace(/[^\x20-\x7E]/g, '_')
+          .replace(/["\\]/g, '_');
+      
+        // UTF-8 filename support for spaces and non-English characters.
+        const encodedFileName = encodeURIComponent(safeFileName).replace(
+          /['()*]/g,
+          (character) =>
+            `%${character.charCodeAt(0).toString(16).toUpperCase()}`,
+        );
+      
+        const contentDisposition =
+          `attachment; filename="${fallbackFileName}"; ` +
+          `filename*=UTF-8''${encodedFileName}`;
       
         try {
           const command = new GetObjectCommand({
             Bucket: this.bucketName,
             Key: key,
-            ResponseContentDisposition: 'attachment',
+            ResponseContentDisposition: contentDisposition,
           });
       
           return await getSignedUrl(this.s3Client, command, {
