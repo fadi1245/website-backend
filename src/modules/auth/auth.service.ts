@@ -68,7 +68,7 @@ import {
     }
   
     /** New token valid for up to 1 hour, but never beyond 8 hours after the original sign-in. */
-    async refresh(admin: AuthenticatedAdmin): Promise<AuthSessionData> {
+    async refreshToken(admin: AuthenticatedAdmin): Promise<AuthSessionData> {
       return this.issueToken(admin, admin.sessionStartedAt);
     }
   

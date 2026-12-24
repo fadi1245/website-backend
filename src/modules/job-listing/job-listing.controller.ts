@@ -93,7 +93,7 @@ export class JobListingController {
   async getAllJoblistingPublic(
     @Query() query: JobListingQueryDto,
   ) {
-    return this.jobListingService.getallJob(query);
+    return this.jobListingService.getallJobListing(query);
   }
 
   // ======================================================
@@ -127,7 +127,7 @@ export class JobListingController {
   async getJobListByIdPublic(
     @Param('id', ParseUUIDPipe) id: string,
   ) {
-    return this.jobListingService.getById(id);
+    return this.jobListingService.getJobListingById(id);
   }
 
   // ======================================================
@@ -155,7 +155,7 @@ export class JobListingController {
   @ApiInternalServerErrorResponse({
     description: 'Failed to create job listing.',
   })
-  createJob(
+  createJobListing(
     @Body() dto: CreateJobListingDto,
   ) {
     return this.jobListingService.createJobListing(dto);
@@ -212,7 +212,7 @@ export class JobListingController {
   async getAllJoblisting(
     @Query() query: JobListingQueryDto,
   ) {
-    return this.jobListingService.getallJob(query);
+    return this.jobListingService.getallJobListing(query);
   }
 
   // ======================================================
@@ -252,7 +252,7 @@ export class JobListingController {
   async getJobListById(
     @Param('id', ParseUUIDPipe) id: string,
   ) {
-    return this.jobListingService.getById(id);
+    return this.jobListingService.getJobListingById(id);
   }
 
   // ======================================================

@@ -119,7 +119,7 @@ export class JobApplicationController {
   @ApiInternalServerErrorResponse({
     description: 'Application submission failed.',
   })
-  async createApplication(
+  async createJobApplication(
     @UploadedFile() file: Express.Multer.File,
     @Body() dto: CreateApplicationDto,
   ) {
@@ -127,7 +127,7 @@ export class JobApplicationController {
       throw new BadRequestException('No CV file received');
     }
 
-    return this.applicationService.createApplication(file, dto);
+    return this.applicationService.createJobApplication(file, dto);
   }
 
   /**
@@ -156,10 +156,10 @@ export class JobApplicationController {
   @ApiInternalServerErrorResponse({
     description: 'Failed to retrieve applications.',
   })
-  async getAllApplications(
+  async getAllJobApplications(
     @Query() query: ApplicationQueryDto,
   ) {
-    return this.applicationService.getAllApplications(query);
+    return this.applicationService.getAllJobApplications(query);
   }
 
   /**
@@ -192,10 +192,10 @@ export class JobApplicationController {
   @ApiInternalServerErrorResponse({
     description: 'Failed to retrieve application.',
   })
-  async getApplicationById(
+  async getJobApplicationById(
     @Param('id', ParseUUIDPipe) id: string,
   ) {
-    return this.applicationService.getApplicationById(id);
+    return this.applicationService.getJobApplicationById(id);
   }
 
   /**
@@ -228,10 +228,10 @@ export class JobApplicationController {
   @ApiInternalServerErrorResponse({
     description: 'Failed to generate the CV download URL.',
   })
-  async downloadApplicationCv(
+  async downloadJobApplicationCv(
     @Param('id', ParseUUIDPipe) id: string,
   ) {
-    return this.applicationService.getApplicationCvDownloadUrl(id);
+    return this.applicationService.getJobApplicationCvDownloadUrl(id);
   }
 
   /**
@@ -270,11 +270,11 @@ export class JobApplicationController {
   @ApiInternalServerErrorResponse({
     description: 'Failed to update application status.',
   })
-  async updateApplicationStatus(
+  async updateJobApplicationStatus(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateApplicationStatusDto,
   ) {
-    return this.applicationService.updateApplicationStatus(id, dto);
+    return this.applicationService.updateJobApplicationStatus(id, dto);
   }
 
   /**
@@ -308,9 +308,9 @@ export class JobApplicationController {
   @ApiInternalServerErrorResponse({
     description: 'Failed to delete application.',
   })
-  async deleteApplication(
+  async deleteJobApplication(
     @Param('id', ParseUUIDPipe) id: string,
   ) {
-    return this.applicationService.deleteApplication(id);
+    return this.applicationService.deleteJobApplication(id);
   }
 }

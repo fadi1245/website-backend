@@ -78,7 +78,7 @@ export class ContactInfoService {
   /**
    * Admin listing with pagination.
    */
-  async list(query: ContactInfoPaginationQueryDto) {
+  async getAllAdminContactInfo(query: ContactInfoPaginationQueryDto) {
     const activeFilter = { isDeleted: false };
 
     const result = await this.pagination.paginate({
@@ -111,7 +111,7 @@ export class ContactInfoService {
    * Public listing.
    * Excludes internal sortOrder information.
    */
-  async listPublic(query: ContactInfoPaginationQueryDto) {
+  async getAllPublicContactInfo(query: ContactInfoPaginationQueryDto) {
     const activeFilter = { isDeleted: false };
 
     const result = await this.pagination.paginate({
@@ -143,7 +143,7 @@ export class ContactInfoService {
   /**
    * Create contact information.
    */
-  async create(
+  async createContactInfo(
     dto: CreateContactInfoDto,
     actor: Actor,
   ) {
@@ -180,7 +180,7 @@ export class ContactInfoService {
   /**
    * Update contact information.
    */
-  async update(
+  async updateContactInfo(
     id: string,
     dto: UpdateContactInfoDto,
     actor: Actor,
@@ -236,7 +236,7 @@ export class ContactInfoService {
   /**
    * Soft-delete contact information.
    */
-  async remove(id: string, actor: Actor) {
+  async deleteContactInfo(id: string, actor: Actor) {
     const existing = await this.findOrThrow(id);
 
     const deletedAt = new Date();

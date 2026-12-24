@@ -74,7 +74,7 @@ export class JobApplicationService {
    * Applicants can submit an application but cannot modify it afterwards.
    * The initial status is provided by the Prisma default: pending.
    */
-  async createApplication(
+  async createJobApplication(
     file: Express.Multer.File,
     dto: CreateApplicationDto,
   ) {
@@ -154,7 +154,7 @@ export class JobApplicationService {
   /**
    * Admin: retrieve an active application.
    */
-  async getApplicationById(id: string) {
+  async getJobApplicationById(id: string) {
     const application = await this.prisma.application.findFirst({
       where: {
         id,
@@ -177,7 +177,7 @@ export class JobApplicationService {
   /**
    * Admin: generate a temporary S3 URL for an active application's CV.
    */
-  async getApplicationCvDownloadUrl(id: string) {
+  async getJobApplicationCvDownloadUrl(id: string) {
     const application = await this.prisma.application.findFirst({
       where: {
         id,
@@ -211,7 +211,7 @@ export class JobApplicationService {
    * Deleted applications are excluded.
    * An optional status query parameter filters the results.
    */
-  async getAllApplications(query: ApplicationQueryDto) {
+  async getAllJobApplications(query: ApplicationQueryDto) {
     const where: Prisma.ApplicationWhereInput = {
       isDeleted: false,
       ...(query.status !== undefined && {
@@ -255,7 +255,7 @@ export class JobApplicationService {
    * Applicant information, CV metadata and uploaded files
    * cannot be modified through this operation.
    */
-  async updateApplicationStatus(
+  async updateJobApplicationStatus(
     id: string,
     dto: UpdateApplicationStatusDto,
   ) {
@@ -301,7 +301,7 @@ export class JobApplicationService {
    * The application record and CV in S3 are retained.
    * The application is excluded from normal list/detail/CV access.
    */
-  async deleteApplication(id: string) {
+  async deleteJobApplication(id: string) {
     const deletedAt = new Date();
 
     const result = await this.prisma.application.updateMany({

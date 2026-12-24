@@ -141,7 +141,7 @@ import { JOB_LISTINGS_DEFAULT_LIMIT, JOBS_ORDER } from './constants/job-listing.
      * Get active jobs with bidirectional cursor pagination.
      * Used by both public and admin listing endpoints.
      */
-    async getallJob(query: JobListingQueryDto) {
+    async getallJobListing(query: JobListingQueryDto) {
       try {
         const activeFilter = {
           isDeleted: false,
@@ -255,7 +255,7 @@ import { JOB_LISTINGS_DEFAULT_LIMIT, JOBS_ORDER } from './constants/job-listing.
     /**
      * Get one active job listing by ID.
      */
-    async getById(id: string) {
+    async getJobListingById(id: string) {
       try {
         const job = await this.prismaService.job.findFirst({
           where: {

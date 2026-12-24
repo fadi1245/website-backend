@@ -87,7 +87,7 @@ export class ContactInfoController {
   listPublic(
     @Query() query: ContactInfoPaginationQueryDto,
   ) {
-    return this.contactInfoService.listPublic(query);
+    return this.contactInfoService.getAllAdminContactInfo(query);
   }
 
   // Admin: list contact details.
@@ -124,10 +124,10 @@ export class ContactInfoController {
   @ApiBadRequestResponse({
     description: 'Invalid pagination query or cursor',
   })
-  list(
+  getAllAdminContactInfo(
     @Query() query: ContactInfoPaginationQueryDto,
   ) {
-    return this.contactInfoService.list(query);
+    return this.contactInfoService.getAllAdminContactInfo(query);
   }
 
   // Admin: create a contact detail.
@@ -147,12 +147,12 @@ export class ContactInfoController {
   @ApiForbiddenResponse({
     description: 'Invalid origin or CSRF token',
   })
-  create(
+  createContactInfo(
     @Body() dto: CreateContactInfoDto,
     @CurrentAdmin() admin: AuthenticatedAdmin,
     @Ip() ip: string,
   ) {
-    return this.contactInfoService.create(
+    return this.contactInfoService.createContactInfo(
       dto,
       { adminId: admin.id, ip },
     );
@@ -181,13 +181,13 @@ export class ContactInfoController {
   @ApiForbiddenResponse({
     description: 'Invalid origin or CSRF token',
   })
-  update(
+  updateContactInfo(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateContactInfoDto,
     @CurrentAdmin() admin: AuthenticatedAdmin,
     @Ip() ip: string,
   ) {
-    return this.contactInfoService.update(
+    return this.contactInfoService.updateContactInfo(
       id,
       dto,
       { adminId: admin.id, ip },
@@ -214,12 +214,12 @@ export class ContactInfoController {
   @ApiForbiddenResponse({
     description: 'Invalid origin or CSRF token',
   })
-  remove(
+  deleteContactInfo(
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentAdmin() admin: AuthenticatedAdmin,
     @Ip() ip: string,
   ) {
-    return this.contactInfoService.remove(
+    return this.contactInfoService.deleteContactInfo(
       id,
       { adminId: admin.id, ip },
     );

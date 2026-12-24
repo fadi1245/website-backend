@@ -93,7 +93,7 @@ export class AuthController {
   @ApiOkResponse({ type: AuthSessionResponseDto })
   @ApiUnauthorizedResponse({ description: 'Authentication required or session expired' })
   @ApiForbiddenResponse({ description: 'Invalid or missing CSRF token' })
-  async refresh(
+  async refreshToken(
     @CurrentAdmin() admin: AuthenticatedAdmin,
     @Res({ passthrough: true }) response: Response,
   ): Promise<AuthSessionResponseDto> {
@@ -101,7 +101,7 @@ export class AuthController {
       accessToken,
       expiresAt,
       admin: adminProfile,
-    } = await this.authService.refresh(admin);
+    } = await this.authService.refreshToken(admin);
 
     const maxAge = Math.max(0, Date.parse(expiresAt) - Date.now());
 
