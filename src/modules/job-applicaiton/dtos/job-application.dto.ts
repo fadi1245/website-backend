@@ -177,6 +177,12 @@ export class ApplicationListItemDto {
 
   @ApiProperty({ enum: ApplicationStatus })
   status: ApplicationStatus;
+
+  @ApiProperty({ nullable: true })
+  jobId: string | null;
+
+  @ApiProperty()
+  email: string;
 }
 
 export class ApplicationStatusDataDto {

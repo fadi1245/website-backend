@@ -12,7 +12,6 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
-  Query,
 } from '@nestjs/common';
 
 import {
@@ -22,7 +21,6 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
-  ApiQuery,
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
@@ -43,7 +41,6 @@ import {
   UpdateContactInfoDto,
 } from './dtos/contact-info.dto';
 
-import { ContactInfoPaginationQueryDto } from './dtos/contact-info-pagination-query.dto';
 
 @Controller()
 export class ContactInfoController {
@@ -60,34 +57,10 @@ export class ContactInfoController {
   @ApiOperation({
     summary: 'Get contact details displayed on the Contact Us page',
   })
-  @ApiQuery({
-    name: 'limit',
-    required: false,
-    type: Number,
-    example: 100,
-    description: 'Number of contact details to return (1–100).',
-  })
-  @ApiQuery({
-    name: 'cursor',
-    required: false,
-    type: String,
-    description: 'Signed cursor returned by the previous response.',
-  })
-  @ApiQuery({
-    name: 'direction',
-    required: false,
-    enum: ['next', 'prev'],
-    example: 'next',
-    description: 'Pagination direction.',
-  })
   @ApiOkResponse({ type: PublicContactInfoListDto })
-  @ApiBadRequestResponse({
-    description: 'Invalid pagination query or cursor',
-  })
   listPublic(
-    @Query() query: ContactInfoPaginationQueryDto,
   ) {
-    return this.contactInfoService.getAllAdminContactInfo(query);
+    return this.contactInfoService.getAllAdminContactInfo();
   }
 
   // Admin: list contact details.
@@ -97,37 +70,13 @@ export class ContactInfoController {
   @ApiOperation({
     summary: 'List active contact details in display order',
   })
-  @ApiQuery({
-    name: 'limit',
-    required: false,
-    type: Number,
-    example: 100,
-    description: 'Number of contact details to return (1–100).',
-  })
-  @ApiQuery({
-    name: 'cursor',
-    required: false,
-    type: String,
-    description: 'Signed cursor returned by the previous response.',
-  })
-  @ApiQuery({
-    name: 'direction',
-    required: false,
-    enum: ['next', 'prev'],
-    example: 'next',
-    description: 'Pagination direction.',
-  })
   @ApiOkResponse({ type: ContactInfoListDto })
   @ApiUnauthorizedResponse({
     description: 'Authentication required',
   })
-  @ApiBadRequestResponse({
-    description: 'Invalid pagination query or cursor',
-  })
   getAllAdminContactInfo(
-    @Query() query: ContactInfoPaginationQueryDto,
   ) {
-    return this.contactInfoService.getAllAdminContactInfo(query);
+    return this.contactInfoService.getAllAdminContactInfo();
   }
 
   // Admin: create a contact detail.

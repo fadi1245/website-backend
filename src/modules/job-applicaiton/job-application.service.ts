@@ -51,7 +51,9 @@ const APPLICATION_DETAILS_SELECT = {
 
 const APPLICATION_LIST_SELECT = {
   id: true,
+  jobId: true,
   name: true,
+  email: true,
   jobTitle: true,
   phone: true,
   appliedAt: true,

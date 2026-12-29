@@ -29,6 +29,7 @@ const LEAD_LIST_SELECT = {
   company: true,
   service: true,
   phoneConsent: true,
+  message: true,
   status: true,
   receivedAt: true,
 } as const;

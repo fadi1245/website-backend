@@ -8,10 +8,6 @@ import { isEmail } from 'class-validator';
 
 import { PrismaService } from '../../database/prisma.service';
 import { AuditService } from '../../shared/services/audit.service';
-import {
-  PaginationService,
-  SortField,
-} from '../../shared/services/pagination.service';
 import { UtilityService } from '../../shared/services/utility.service';
 
 import {
@@ -22,16 +18,11 @@ import {
   UpdateContactInfoDto,
 } from './dtos/contact-info.dto';
 
-import { ContactInfoPaginationQueryDto } from './dtos/contact-info-pagination-query.dto';
-import { CONTACT_INFO_DEFAULT_LIMIT, CONTACT_ORDER } from './constants/contact-info.constants';
-
 /** Who made the change, for the audit log. */
 export interface Actor {
   adminId: string;
   ip?: string;
 }
-
-
 
 const ADMIN_SELECT = {
   id: true,
@@ -41,102 +32,66 @@ const ADMIN_SELECT = {
   sortOrder: true,
 } as const;
 
-const LIST_SELECT = {
-  ...ADMIN_SELECT,
-  createdAt: true,
+const PUBLIC_SELECT = {
+  id: true,
+  kind: true,
+  label: true,
+  value: true,
 } as const;
-
-const toAdmin = (
-  row: ContactInfoResponseDto,
-): ContactInfoResponseDto => ({
-  id: row.id,
-  kind: row.kind,
-  label: row.label,
-  value: row.value,
-  sortOrder: row.sortOrder,
-});
-
-const toPublic = (
-  row: ContactInfoResponseDto,
-): PublicContactInfoResponseDto => ({
-  id: row.id,
-  kind: row.kind,
-  label: row.label,
-  value: row.value,
-});
-
 
 @Injectable()
 export class ContactInfoService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly pagination: PaginationService,
     private readonly audit: AuditService,
     private readonly utilityService: UtilityService,
   ) {}
 
   /**
-   * Admin listing with pagination.
+   * Admin listing.
+   * Returns all active contact information in display order.
    */
-  async getAllAdminContactInfo(query: ContactInfoPaginationQueryDto) {
-    const activeFilter = { isDeleted: false };
-
-    const result = await this.pagination.paginate({
-      order: CONTACT_ORDER,
-      limit: query.limit ?? CONTACT_INFO_DEFAULT_LIMIT,
-      cursor: query.cursor,
-      direction: query.direction ?? 'next',
-      where: activeFilter,
-      count: () =>
-        this.prisma.contactInfo.count({
-          where: activeFilter,
-        }),
-      fetch: (args) =>
-        this.prisma.contactInfo.findMany({
-          ...args,
-          select: LIST_SELECT,
-        }),
-      map: toAdmin,
+  async getAllAdminContactInfo() {
+    const records = await this.prisma.contactInfo.findMany({
+      where: {
+        isDeleted: false,
+      },
+      orderBy: [
+        { sortOrder: 'asc' },
+        { createdAt: 'asc' },
+        { id: 'asc' },
+      ],
+      select: ADMIN_SELECT,
     });
 
     return this.utilityService.createResponse(
       'success',
       'Contact information fetched successfully',
-      result.items,
-      result.pagination,
+      records,
     );
   }
 
   /**
    * Public listing.
-   * Excludes internal sortOrder information.
+   * Returns all active contact information without internal sortOrder.
    */
-  async getAllPublicContactInfo(query: ContactInfoPaginationQueryDto) {
-    const activeFilter = { isDeleted: false };
-
-    const result = await this.pagination.paginate({
-      order: CONTACT_ORDER,
-      limit: query.limit ?? CONTACT_INFO_DEFAULT_LIMIT,
-      cursor: query.cursor,
-      direction: query.direction ?? 'next',
-      where: activeFilter,
-      count: () =>
-        this.prisma.contactInfo.count({
-          where: activeFilter,
-        }),
-      fetch: (args) =>
-        this.prisma.contactInfo.findMany({
-          ...args,
-          select: LIST_SELECT,
-        }),
-      map: toPublic,
+  async getAllPublicContactInfo() {
+    const records = await this.prisma.contactInfo.findMany({
+      where: {
+        isDeleted: false,
+      },
+      orderBy: [
+        { sortOrder: 'asc' },
+        { createdAt: 'asc' },
+        { id: 'asc' },
+      ],
+      select: PUBLIC_SELECT,
     });
 
     return this.utilityService.createResponse(
       'success',
       'Contact information fetched successfully',
-      result.items,
-      result.pagination,
+      records,
     );
   }
 

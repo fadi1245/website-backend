@@ -74,28 +74,7 @@ export class PublicContactInfoResponseDto {
 
 // Pagination metadata
 
-export class ContactInfoPaginationDto {
-  @ApiProperty({ example: 50 })
-  total!: number;
 
-  @ApiProperty({ example: 5 })
-  limit!: number;
-
-  @ApiProperty({ example: 10 })
-  totalPages!: number;
-
-  @ApiProperty({ example: true })
-  hasNextPage!: boolean;
-
-  @ApiProperty({ example: false })
-  hasPrevPage!: boolean;
-
-  @ApiProperty({ nullable: true, type: String })
-  nextCursor!: string | null;
-
-  @ApiProperty({ nullable: true, type: String })
-  prevCursor!: string | null;
-}
 
 // Standard admin list response
 
@@ -109,8 +88,6 @@ export class ContactInfoListDto {
   @ApiProperty({ type: [ContactInfoResponseDto] })
   data!: ContactInfoResponseDto[];
 
-  @ApiProperty({ type: ContactInfoPaginationDto })
-  pagination!: ContactInfoPaginationDto;
 }
 
 // Standard public list response
@@ -125,8 +102,6 @@ export class PublicContactInfoListDto {
   @ApiProperty({ type: [PublicContactInfoResponseDto] })
   data!: PublicContactInfoResponseDto[];
 
-  @ApiProperty({ type: ContactInfoPaginationDto })
-  pagination!: ContactInfoPaginationDto;
 }
 
 // Create/update response

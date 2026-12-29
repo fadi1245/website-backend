@@ -188,6 +188,9 @@ export class LeadListItemDto {
   @ApiProperty({ enum: LeadStatus })
   status!: LeadStatus;
 
+  @ApiProperty({ nullable: true })
+   message!: string | null;
+
   @ApiProperty()
   receivedAt!: Date;
 }
