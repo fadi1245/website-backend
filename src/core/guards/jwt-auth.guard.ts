@@ -96,29 +96,8 @@ export class JwtAuthGuard implements CanActivate {
 
     request.admin = authenticatedAdmin;
 
-    // if (
-    //   isUnsafe &&
-    //   !verifyCsrfToken(
-    //     request.headers['x-csrf-token'],
-    //     authenticatedAdmin,
-    //     this.config,
-    //   )
-    // ) {
-    //   throw new ForbiddenException({
-    //     error: 'invalid_csrf_token',
-    //     message: 'Invalid or missing CSRF token.',
-    //   });
-    // }
-
-    ///bypass
-
-    // Skip CSRF validation in development to allow Swagger testing.
-    // CSRF protection remains enforced in production.
-    const isDevelopment = this.config.get<string>('NODE_ENV') === 'development';
-
     if (
       isUnsafe &&
-      !isDevelopment &&
       !verifyCsrfToken(
         request.headers['x-csrf-token'],
         authenticatedAdmin,
@@ -130,6 +109,27 @@ export class JwtAuthGuard implements CanActivate {
         message: 'Invalid or missing CSRF token.',
       });
     }
+
+    ///bypass
+
+    // Skip CSRF validation in development to allow Swagger testing.
+    // CSRF protection remains enforced in production.
+    // const isDevelopment = this.config.get<string>('NODE_ENV') === 'development';
+
+    // if (
+    //   isUnsafe &&
+    //   !isDevelopment &&
+    //   !verifyCsrfToken(
+    //     request.headers['x-csrf-token'],
+    //     authenticatedAdmin,
+    //     this.config,
+    //   )
+    // ) {
+    //   throw new ForbiddenException({
+    //     error: 'invalid_csrf_token',
+    //     message: 'Invalid or missing CSRF token.',
+    //   });
+    // }
 
     return true;
   }
