@@ -11,7 +11,7 @@ import {
     AuthenticatedAdmin,
     JwtPayload,
   } from '../../core/interfaces/jwt-payload.interface';
-  import { getSessionLimits, nowInSeconds } from '../../config/security/session.config';
+  import { getSessionLimits, nowInSeconds } from '../../config/session.config';
   import {
     AdminProfileDto,
     LoginDto,
