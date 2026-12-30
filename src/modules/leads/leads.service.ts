@@ -11,7 +11,7 @@ import {
   SortField,
 } from 'src/shared/services/pagination.service';
 import { UtilityService } from 'src/shared/services/utility.service';
-import { EmailService } from 'src/shared/email/email.service';
+import { EmailService } from 'src/shared/services/email.service';
 
 import {
   CreateLeadsDto,

@@ -27,10 +27,9 @@ import type { AuthenticatedAdmin } from '../../core/interfaces/jwt-payload.inter
 import {
   getAuthCookieName,
   getAuthCookieOptions,
-} from '../../config/security/auth-cookie.config';
+} from '../../config/auth-cookie.config';
 
 import { THROTTLE } from '../../shared/constants/throttle.constant';
-import { UtilityService } from '../../shared/services/utility.service';
 
 import { AuthService } from './auth.service';
 import {
@@ -38,7 +37,7 @@ import {
   LoginDto,
   MeApiResponseDto,
 } from './dtos/auth.dto';
-import { generateCsrfToken } from 'src/core/security/csrf-token.util';
+import { generateCsrfToken } from 'src/shared/utils/csrf-token.util';
 
 @ApiTags('Admin / Auth')
 @Controller('admin/auth')
@@ -46,7 +45,6 @@ export class AuthController {
   constructor(
     private readonly authService: AuthService,
     private readonly config: ConfigService,
-    private readonly utilityService: UtilityService,
   ) {}
 
   // Admin login
@@ -63,22 +61,18 @@ export class AuthController {
     @Body() dto: LoginDto,
     @Res({ passthrough: true }) response: Response,
   ): Promise<AuthSessionResponseDto> {
-    const { accessToken, expiresAt, admin } =
+    const { accessToken, expiresAt, apiResponse } =
       await this.authService.login(dto);
-
+  
     const maxAge = Math.max(0, Date.parse(expiresAt) - Date.now());
-
+  
     response.cookie(
       getAuthCookieName(this.config),
       accessToken,
       getAuthCookieOptions(this.config, maxAge),
     );
-
-    return this.utilityService.createResponse(
-      'success',
-      'Admin logged in successfully',
-      { expiresAt, admin },
-    );
+  
+    return apiResponse;
   }
 
   // Refresh admin session
@@ -97,25 +91,18 @@ export class AuthController {
     @CurrentAdmin() admin: AuthenticatedAdmin,
     @Res({ passthrough: true }) response: Response,
   ): Promise<AuthSessionResponseDto> {
-    const {
-      accessToken,
-      expiresAt,
-      admin: adminProfile,
-    } = await this.authService.refreshToken(admin);
-
+    const { accessToken, expiresAt, apiResponse } =
+      await this.authService.refreshToken(admin);
+  
     const maxAge = Math.max(0, Date.parse(expiresAt) - Date.now());
-
+  
     response.cookie(
       getAuthCookieName(this.config),
       accessToken,
       getAuthCookieOptions(this.config, maxAge),
     );
-
-    return this.utilityService.createResponse(
-      'success',
-      'Session refreshed successfully',
-      { expiresAt, admin: adminProfile },
-    );
+  
+    return apiResponse;
   }
 
   // Logout admin
@@ -168,12 +155,6 @@ export class AuthController {
   @ApiOkResponse({ type: MeApiResponseDto })
   @ApiUnauthorizedResponse({ description: 'Authentication required' })
   me(@CurrentAdmin() admin: AuthenticatedAdmin): MeApiResponseDto {
-    const profile = this.authService.getProfile(admin);
-
-    return this.utilityService.createResponse(
-      'success',
-      'Admin profile fetched successfully',
-      profile,
-    );
+    return this.authService.getProfile(admin);
   }
 }
