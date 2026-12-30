@@ -1,8 +1,15 @@
+
 import { ApiProperty, PartialType } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { IsIn, IsString, MaxLength, MinLength } from 'class-validator';
 
-export const CONTACT_KINDS = ['email', 'phone', 'location', 'other'] as const;
+export const CONTACT_KINDS = [
+  'email',
+  'phone',
+  'location',
+  'other',
+] as const;
+
 export type ContactKindValue = (typeof CONTACT_KINDS)[number];
 
 const trim = ({ value }: { value: unknown }) =>
@@ -28,31 +35,114 @@ export class CreateContactInfoDto {
   value!: string;
 }
 
-/** PATCH: every field is optional; only the fields sent are changed. */
 export class UpdateContactInfoDto extends PartialType(CreateContactInfoDto) {}
 
+// Individual admin contact response
+
 export class ContactInfoResponseDto {
-  @ApiProperty() id!: string;
-  @ApiProperty({ enum: CONTACT_KINDS }) kind!: ContactKindValue;
-  @ApiProperty() label!: string;
-  @ApiProperty() value!: string;
-  @ApiProperty() sortOrder!: number;
+  @ApiProperty()
+  id!: string;
+
+  @ApiProperty({ enum: CONTACT_KINDS })
+  kind!: ContactKindValue;
+
+  @ApiProperty()
+  label!: string;
+
+  @ApiProperty()
+  value!: string;
+
+  @ApiProperty()
+  sortOrder!: number;
 }
+
+// Individual public contact response
 
 export class PublicContactInfoResponseDto {
-  @ApiProperty() id!: string;
-  @ApiProperty({ enum: CONTACT_KINDS }) kind!: ContactKindValue;
-  @ApiProperty() label!: string;
-  @ApiProperty() value!: string;
+  @ApiProperty()
+  id!: string;
+
+  @ApiProperty({ enum: CONTACT_KINDS })
+  kind!: ContactKindValue;
+
+  @ApiProperty()
+  label!: string;
+
+  @ApiProperty()
+  value!: string;
 }
+
+// Pagination metadata
+
+
+
+// Standard admin list response
 
 export class ContactInfoListDto {
-  @ApiProperty({ type: [ContactInfoResponseDto] }) items!: ContactInfoResponseDto[];
-  @ApiProperty({ nullable: true, type: String }) nextCursor!: string | null;
+  @ApiProperty({ example: 'success' })
+  status!: string;
+
+  @ApiProperty({ example: 'Contact information fetched successfully' })
+  message!: string;
+
+  @ApiProperty({ type: [ContactInfoResponseDto] })
+  data!: ContactInfoResponseDto[];
+
 }
 
+// Standard public list response
+
 export class PublicContactInfoListDto {
+  @ApiProperty({ example: 'success' })
+  status!: string;
+
+  @ApiProperty({ example: 'Contact information fetched successfully' })
+  message!: string;
+
   @ApiProperty({ type: [PublicContactInfoResponseDto] })
-  items!: PublicContactInfoResponseDto[];
-  @ApiProperty({ nullable: true, type: String }) nextCursor!: string | null;
+  data!: PublicContactInfoResponseDto[];
+
+}
+
+// Create/update response
+
+export class ContactInfoMutationResponseDto {
+  @ApiProperty({ example: 'success' })
+  status!: string;
+
+  @ApiProperty({ example: 'Contact detail created successfully' })
+  message!: string;
+
+  @ApiProperty({ type: ContactInfoResponseDto })
+  data!: ContactInfoResponseDto;
+}
+
+// Soft-delete data
+
+export class ContactInfoDeleteDataDto {
+  @ApiProperty()
+  id!: string;
+
+  @ApiProperty({ example: true })
+  isDeleted!: boolean;
+
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    example: '2026-12-23T09:02:41.939Z',
+  })
+  deletedAt!: Date;
+}
+
+// Standard delete response
+
+export class ContactInfoDeleteResponseDto {
+  @ApiProperty({ example: 'success' })
+  status!: string;
+
+  @ApiProperty({ example: 'Contact detail deleted successfully' })
+  message!: string;
+
+  @ApiProperty({ type: ContactInfoDeleteDataDto })
+  data!: ContactInfoDeleteDataDto;
 }

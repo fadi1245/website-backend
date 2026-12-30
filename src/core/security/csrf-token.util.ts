@@ -1,7 +1,7 @@
 
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { ConfigService } from '@nestjs/config';
-import type { AuthenticatedAdmin } from './interfaces/jwt-payload.interface';
+import { AuthenticatedAdmin } from '../interfaces/jwt-payload.interface';
 
 export function generateCsrfToken(
   admin: AuthenticatedAdmin,

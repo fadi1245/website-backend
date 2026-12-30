@@ -1,10 +1,10 @@
-
+import { ApplicationStatus } from '@prisma/client';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   IsEmail,
+  IsEnum,
   IsInt,
-  IsNotEmpty,
   IsOptional,
   IsString,
   IsUUID,
@@ -13,47 +13,32 @@ import {
   Min,
 } from 'class-validator';
 
-// CREATE APPLICATION REQUEST DTO
 export class CreateApplicationDto {
   @ApiProperty({
-    description: 'ID of the job listing',
-    example: '550e8400-e29b-41d4-a716-446655440000',
+    description: 'ID of the job listing.',
+    format: 'uuid',
   })
   @IsUUID()
-  @IsNotEmpty()
-  jobId!: string;
+  jobId: string;
 
-  @ApiProperty({
-    description: 'Applicant full name',
-    example: 'Mohammed Fadi',
-  })
+  @ApiProperty({ example: 'Mohammed Fadi', maxLength: 150 })
   @IsString()
-  @IsNotEmpty()
   @MaxLength(150)
-  name!: string;
+  name: string;
 
-  @ApiProperty({
-    description: 'Applicant email address',
-    example: 'fadi@example.com',
-  })
+  @ApiProperty({ example: 'fadi@example.com', maxLength: 254 })
   @IsEmail()
-  @IsNotEmpty()
   @MaxLength(254)
-  email!: string;
+  email: string;
 
-  @ApiProperty({
-    description: 'Applicant phone number',
-    example: '+919876543210',
-  })
+  @ApiProperty({ example: '+919876543210', maxLength: 20 })
   @IsString()
-  @IsNotEmpty()
   @MaxLength(20)
-  phone!: string;
+  phone: string;
 
-  @ApiProperty({
-    description: 'Optional cover note from the applicant',
+  @ApiPropertyOptional({
     example: 'I am interested in applying for this position.',
-    required: false,
+    maxLength: 3000,
   })
   @IsOptional()
   @IsString()
@@ -61,78 +46,18 @@ export class CreateApplicationDto {
   coverNote?: string;
 }
 
-
-export class CreatedApplicationDetailsDto {
-    @ApiProperty()
-    id!: string;
-  
-    @ApiProperty()
-    jobId!: string | null;
-  
-    @ApiProperty({
-      example: 'Accountant',
-    })
-    jobTitle!: string;
-  
-    @ApiProperty({
-      example: 'Mohammed Fadi',
-    })
-    name!: string;
-  
-    @ApiProperty({
-      example: 'fadi@example.com',
-    })
-    email!: string;
-  
-    @ApiProperty({
-      example: '+919876543210',
-    })
-    phone!: string;
-  
-    @ApiProperty({
-      example: 'I am interested in this position.',
-    })
-    coverNote!: string;
-  
-    @ApiProperty({
-      example: 'Mohammed-Fadi-CV.pdf',
-    })
-    cvFileName!: string;
-  
-    @ApiProperty({
-      example: 'application/pdf',
-    })
-    cvContentType!: string;
-  
-    @ApiProperty({
-      example: 245760,
-    })
-    cvSizeBytes!: number;
-  
-    @ApiProperty({
-      example: '2026-11-24T10:30:00.000Z',
-    })
-    appliedAt!: Date;
-  }
-
-  
-export class CreateApplicationResponseDto {
-    @ApiProperty({
-      example: 'Application submitted successfully',
-    })
-    message!: string;
-  
-    @ApiProperty({
-      type: CreatedApplicationDetailsDto,
-    })
-    application!: CreatedApplicationDetailsDto;
-  }
-
+export class UpdateApplicationStatusDto {
+  @ApiProperty({
+    enum: ApplicationStatus,
+    example: ApplicationStatus.contacted,
+    description: 'The new application status.',
+  })
+  @IsEnum(ApplicationStatus)
+  status: ApplicationStatus;
+}
 
 export class ApplicationQueryDto {
   @ApiPropertyOptional({
-    description: 'Number of applications to retrieve',
-    example: 20,
     default: 20,
     minimum: 1,
     maximum: 100,
@@ -145,11 +70,241 @@ export class ApplicationQueryDto {
   limit?: number = 20;
 
   @ApiPropertyOptional({
-    description: 'Cursor for retrieving the next page',
-    example: 'eyJ...',
+    description: 'Opaque pagination cursor.',
   })
   @IsOptional()
   @IsString()
+  @MaxLength(1000)
   cursor?: string;
+
+  @ApiPropertyOptional({
+    enum: ['next', 'prev'],
+    default: 'next',
+  })
+  @IsOptional()
+  direction?: 'next' | 'prev';
+
+  @ApiPropertyOptional({
+    enum: ApplicationStatus,
+    description: 'Filter applications by status.',
+  })
+  @IsOptional()
+  @IsEnum(ApplicationStatus)
+  status?: ApplicationStatus;
 }
-  
+
+/* ---------- Application data DTOs ---------- */
+
+export class CreatedApplicationDetailsDto {
+  @ApiProperty()
+  id: string;
+
+  @ApiProperty({ nullable: true })
+  jobId: string | null;
+
+  @ApiProperty()
+  jobTitle: string;
+
+  @ApiProperty()
+  name: string;
+
+  @ApiProperty()
+  email: string;
+
+  @ApiProperty()
+  phone: string;
+
+  @ApiProperty()
+  coverNote: string;
+
+  @ApiProperty({ enum: ApplicationStatus })
+  status: ApplicationStatus;
+
+  @ApiProperty()
+  cvFileName: string;
+
+  @ApiProperty()
+  cvContentType: string;
+
+  @ApiProperty()
+  cvSizeBytes: number;
+
+  @ApiProperty()
+  appliedAt: Date;
+}
+
+export class ApplicationDetailsDto {
+  @ApiProperty()
+  id: string;
+
+  @ApiProperty()
+  jobTitle: string;
+
+  @ApiProperty()
+  name: string;
+
+  @ApiProperty()
+  email: string;
+
+  @ApiProperty()
+  phone: string;
+
+  @ApiProperty()
+  coverNote: string;
+
+  @ApiProperty({ enum: ApplicationStatus })
+  status: ApplicationStatus;
+
+  @ApiProperty()
+  appliedAt: Date;
+}
+
+export class ApplicationListItemDto {
+  @ApiProperty()
+  id: string;
+
+  @ApiProperty()
+  name: string;
+
+  @ApiProperty()
+  jobTitle: string;
+
+  @ApiProperty()
+  phone: string;
+
+  @ApiProperty()
+  appliedAt: Date;
+
+  @ApiProperty({ enum: ApplicationStatus })
+  status: ApplicationStatus;
+
+  @ApiProperty({ nullable: true })
+  jobId: string | null;
+
+  @ApiProperty()
+  email: string;
+}
+
+export class ApplicationStatusDataDto {
+  @ApiProperty()
+  id: string;
+
+  @ApiProperty({ enum: ApplicationStatus })
+  status: ApplicationStatus;
+}
+
+export class ApplicationDeleteDataDto {
+  @ApiProperty()
+  id: string;
+
+  @ApiProperty()
+  isDeleted: boolean;
+
+  @ApiProperty()
+  deletedAt: Date;
+}
+
+/* ---------- Standard response wrappers ---------- */
+
+export class CreatedApplicationDataDto {
+  @ApiProperty({ type: CreatedApplicationDetailsDto })
+  application: CreatedApplicationDetailsDto;
+}
+
+export class ApplicationDetailsDataDto {
+  @ApiProperty({ type: ApplicationDetailsDto })
+  application: ApplicationDetailsDto;
+}
+
+export class CvDownloadDataDto {
+  @ApiProperty({
+    example: 'https://example-bucket.s3.amazonaws.com/...',
+  })
+  cvDownloadUrl: string;
+}
+
+export class ApplicationStatusResponseDataDto {
+  @ApiProperty({ type: ApplicationStatusDataDto })
+  application: ApplicationStatusDataDto;
+}
+
+export class ApplicationPaginationDto {
+  @ApiProperty({
+    type: 'object',
+    additionalProperties: true,
+    description: 'Pagination metadata returned by PaginationService.',
+  })
+  pagination: Record<string, unknown>;
+}
+
+export class CreateApplicationResponseDto {
+  @ApiProperty({ example: 'success' })
+  status: string;
+
+  @ApiProperty()
+  message: string;
+
+  @ApiProperty({ type: CreatedApplicationDataDto })
+  data: CreatedApplicationDataDto;
+}
+
+export class ApplicationDetailsResponseDto {
+  @ApiProperty({ example: 'success' })
+  status: string;
+
+  @ApiProperty()
+  message: string;
+
+  @ApiProperty({ type: ApplicationDetailsDataDto })
+  data: ApplicationDetailsDataDto;
+}
+
+export class ApplicationListResponseDto {
+  @ApiProperty({ example: 'success' })
+  status: string;
+
+  @ApiProperty()
+  message: string;
+
+  @ApiProperty({ type: [ApplicationListItemDto] })
+  data: ApplicationListItemDto[];
+
+  @ApiProperty({
+    type: 'object',
+    additionalProperties: true,
+  })
+  pagination: Record<string, unknown>;
+}
+
+export class CvDownloadResponseDto {
+  @ApiProperty({ example: 'success' })
+  status: string;
+
+  @ApiProperty()
+  message: string;
+
+  @ApiProperty({ type: CvDownloadDataDto })
+  data: CvDownloadDataDto;
+}
+
+export class UpdateApplicationStatusResponseDto {
+  @ApiProperty({ example: 'success' })
+  status: string;
+
+  @ApiProperty()
+  message: string;
+
+  @ApiProperty({ type: ApplicationStatusResponseDataDto })
+  data: ApplicationStatusResponseDataDto;
+}
+
+export class DeleteApplicationResponseDto {
+  @ApiProperty({ example: 'success' })
+  status: string;
+
+  @ApiProperty()
+  message: string;
+
+  @ApiProperty({ type: ApplicationDeleteDataDto })
+  data: ApplicationDeleteDataDto;
+}

@@ -1,203 +1,293 @@
-import { PaginationService, SortField } from "src/shared/utils/pagination.service";
-import { CreateJobListingDto, CreateJobResponseDto, JobListingQueryDto, UpdateJobListingDto } from "./dtos/job-listing.dto";
-import { BadRequestException, Injectable, InternalServerErrorException, NotFoundException } from "@nestjs/common";
-import { PrismaService } from "src/database/prisma.service";
 
-const JOBS_ORDER: SortField[] = [
-    {field:'createdAt', direction:'asc', type:'date'},
-    {field:'id', direction:'asc', type:'string'}
-]
-
-@Injectable()
-export class JobListingService {
+import {
+    BadRequestException,
+    Injectable,
+    InternalServerErrorException,
+    NotFoundException,
+  } from '@nestjs/common';
+  
+  import { PrismaService } from 'src/database/prisma.service';
+  import { PaginationService, SortField } from 'src/shared/services/pagination.service';
+  import { UtilityService } from 'src/shared/services/utility.service';
+  
+  import {
+    CreateJobListingDto,
+    JobListingQueryDto,
+    UpdateJobListingDto,
+  } from './dtos/job-listing.dto';
+import { JOB_LISTINGS_DEFAULT_LIMIT, JOBS_ORDER } from './constants/job-listing.constants';
+  
+  // Preserve the existing Thijar sorting order.
+  
+  
+  const JOB_SELECT = {
+    id: true,
+    title: true,
+    location: true,
+    employmentType: true,
+    experience: true,
+    description: true,
+    status: true,
+  } as const;
+  
+  const JOB_MUTATION_SELECT = {
+    ...JOB_SELECT,
+    createdAt: true,
+  } as const;
+  
+  const JOB_DETAILS_SELECT = {
+    ...JOB_MUTATION_SELECT,
+    updatedAt: true,
+  } as const;
+  
+  @Injectable()
+  export class JobListingService {
     constructor(
-        private readonly prisamservice: PrismaService,
-        private readonly pagination: PaginationService,
-    ){}
-
-    async createJobListing(dto:CreateJobListingDto): Promise<CreateJobResponseDto>{
-        try{
-     const created = await this.prisamservice.job.create({
-        data: {
+      private readonly prismaService: PrismaService,
+      private readonly pagination: PaginationService,
+      private readonly utilityService: UtilityService,
+    ) {}
+  
+    /**
+     * Create a job listing.
+     */
+    async createJobListing(dto: CreateJobListingDto) {
+      try {
+        const created = await this.prismaService.job.create({
+          data: {
             title: dto.title,
             location: dto.location,
             employmentType: dto.employmentType,
             experience: dto.experience,
             description: dto.description,
-            status: dto.status
-        },
-        select: {
-            id: true,
-            title: true,
-            location: true,
-            employmentType: true,
-            experience: true,
-            description: true,
-            status: true,
-            createdAt: true,
+            status: dto.status,
           },
-     })
-     return {
-        message:"Job added successfully",
-        created
-     }
-    }
-    catch(error){
+          select: JOB_MUTATION_SELECT,
+        });
+  
+        return this.utilityService.createResponse(
+          'success',
+          'Job added successfully',
+          created,
+        );
+      } catch (error) {
         console.error('Failed to create job listing:', error);
-
+  
         throw new InternalServerErrorException(
           'Failed to create job listing',
         );
+      }
     }
-    }
-
-    async updateJobListing(id:string, dto: UpdateJobListingDto){
-        try{
-        const job = await this.prisamservice.job.findUnique({
-            where: {
-                id,
-            },
+  
+    /**
+     * Update an active job listing.
+     */
+    async updateJobListing(
+      id: string,
+      dto: UpdateJobListingDto,
+    ) {
+      try {
+        const existing = await this.prismaService.job.findFirst({
+          where: {
+            id,
+            isDeleted: false,
+          },
+          select: {
+            id: true,
+          },
         });
-
-        if(!job){
-            throw new NotFoundException("Job not fouud")
+  
+        if (!existing) {
+          throw new NotFoundException({
+            error: 'not_found',
+            message: 'Job not found.',
+          });
         }
-
-        const updatedJob = await this.prisamservice.job.update({
-            where:{
-                id,
-            },
-            data: {
-                title: dto.title,
-                location: dto.location,
-                employmentType: dto.employmentType,
-                experience: dto.experience,
-                description: dto.description,
-                status: dto.status
-            },
-            select: {
-                id: true,
-                title: true,
-                location: true,
-                employmentType: true,
-                experience: true,
-                description: true,
-                status: true,
+  
+        const updatedJob = await this.prismaService.job.update({
+          where: {
+            id,
+          },
+          data: {
+            title: dto.title,
+            location: dto.location,
+            employmentType: dto.employmentType,
+            experience: dto.experience,
+            description: dto.description,
+            status: dto.status,
+          },
+          select: JOB_MUTATION_SELECT,
+        });
+  
+        return this.utilityService.createResponse(
+          'success',
+          'Job listing updated successfully',
+          updatedJob,
+        );
+      } catch (error) {
+        if (error instanceof NotFoundException) {
+          throw error;
+        }
+  
+        console.error('Failed to update job listing:', error);
+  
+        throw new InternalServerErrorException(
+          'Failed to update job listing',
+        );
+      }
+    }
+  
+    /**
+     * Get active jobs with bidirectional cursor pagination.
+     * Used by both public and admin listing endpoints.
+     */
+    async getallJobListing(query: JobListingQueryDto) {
+      try {
+        const activeFilter = {
+          isDeleted: false,
+        };
+  
+        const result = await this.pagination.paginate({
+          order: JOBS_ORDER,
+          limit: query.limit ?? JOB_LISTINGS_DEFAULT_LIMIT,
+          cursor: query.cursor,
+          direction: query.direction ?? 'next',
+  
+          where: activeFilter,
+  
+          count: () =>
+            this.prismaService.job.count({
+              where: activeFilter,
+            }),
+  
+          fetch: (args) =>
+            this.prismaService.job.findMany({
+              ...args,
+              select: {
+                ...JOB_SELECT,
                 createdAt: true,
               },
-        })
-
-        return {
-            message: "Job Listing updated successfully",
-            job: updatedJob
-        }
-    }
-    catch (error) {
-        if (error instanceof NotFoundException) {
-            throw error;
-        }
-
-        console.error('Failed to update job listing:', error);
-
-        throw new InternalServerErrorException(
-            'Failed to update job listing',
+            }),
+  
+          map: (row) => {
+            const { createdAt, ...job } = row;
+            return job;
+          },
+        });
+  
+        return this.utilityService.createResponse(
+          'success',
+          'Job listings fetched successfully',
+          result.items,
+          result.pagination,
         );
-    }
-    }
-
-    async getallJob(query: JobListingQueryDto) {
-        try {
-            return await this.pagination.paginate({
-                order: JOBS_ORDER,
-                limit: query.limit ?? 20,
-                cursor: query.cursor,
-    
-                fetch: (args) =>
-                    this.prisamservice.job.findMany({
-                        ...args,
-                        select: {
-                            id: true,
-                            title: true,
-                            location: true,
-                            employmentType: true,
-                            experience: true,
-                            description: true,
-                            status: true,
-                            createdAt: true,
-                        },
-                    }),
-    
-                map: (row) => {
-                    const { createdAt, ...job } = row;
-                    return job;
-                },
-            });
-        } catch (error) {
-            if (error instanceof BadRequestException) {
-                throw error;
-            }
-    
-            console.error('Failed to fetch job listings:', error);
-    
-            throw new InternalServerErrorException(
-                'Failed to fetch job listings',
-            );
+      } catch (error) {
+        if (error instanceof BadRequestException) {
+          throw error;
         }
+  
+        console.error('Failed to fetch job listings:', error);
+  
+        throw new InternalServerErrorException(
+          'Failed to fetch job listings',
+        );
+      }
     }
-
-    async deleteJobListing(id:string) {
-        const job = await this.prisamservice.job.findUnique({
-            where: {id}
-        })
-
-        if(!job) {
-            throw new NotFoundException("Job not found")
+  
+    /**
+     * Soft-delete a job listing.
+     * Application records and their relationships are retained.
+     */
+    async deleteJobListing(id: string) {
+      try {
+        const result = await this.prismaService.job.updateMany({
+          where: {
+            id,
+            isDeleted: false,
+          },
+          data: {
+            isDeleted: true,
+            deletedAt: new Date(),
+          },
+        });
+  
+        if (result.count === 0) {
+          throw new NotFoundException({
+            error: 'not_found',
+            message: 'Job not found.',
+          });
         }
-
-        try{
-            await this.prisamservice.job.delete({
-                where : {
-                    id: job.id
-                }
-            })
-            return {
-                message: 'Job listing deleted successfully',
-            };    
+  
+        const deletedJob = await this.prismaService.job.findUnique({
+          where: { id },
+          select: {
+            id: true,
+            isDeleted: true,
+            deletedAt: true,
+          },
+        });
+  
+        if (!deletedJob) {
+          throw new NotFoundException({
+            error: 'not_found',
+            message: 'Job not found.',
+          });
         }
-        catch (error) {
-            if (error instanceof NotFoundException) {
-                throw error;
-            }
-    
-            console.error('Failed to delete job listing:', error);
-    
-            throw new InternalServerErrorException(
-                'Failed to delete job listing',
-            );
-        }
-    }
-
-    async getById(id: string){
-        try{
-        const job = await this.prisamservice.job.findUnique({
-            where: {id}
-        })
-        if(!job){
-            throw new NotFoundException("jbob not found")
-        }
-        return job
-    }
-    catch (error) {
+  
+        return this.utilityService.createResponse(
+          'success',
+          'Job listing deleted successfully',
+          deletedJob,
+        );
+      } catch (error) {
         if (error instanceof NotFoundException) {
-            throw error;
+          throw error;
         }
-
+  
+        console.error('Failed to delete job listing:', error);
+  
+        throw new InternalServerErrorException(
+          'Failed to delete job listing',
+        );
+      }
+    }
+  
+    /**
+     * Get one active job listing by ID.
+     */
+    async getJobListingById(id: string) {
+      try {
+        const job = await this.prismaService.job.findFirst({
+          where: {
+            id,
+            isDeleted: false,
+          },
+          select: JOB_DETAILS_SELECT,
+        });
+  
+        if (!job) {
+          throw new NotFoundException({
+            error: 'not_found',
+            message: 'Job not found.',
+          });
+        }
+  
+        return this.utilityService.createResponse(
+          'success',
+          'Job listing fetched successfully',
+          job,
+        );
+      } catch (error) {
+        if (error instanceof NotFoundException) {
+          throw error;
+        }
+  
         console.error('Failed to fetch job listing:', error);
-
+  
         throw new InternalServerErrorException(
-            'Failed to fetch job listing',
+          'Failed to fetch job listing',
         );
+      }
     }
-    }
-
-}
+  }
+  

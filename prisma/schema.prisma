@@ -56,6 +56,15 @@ enum LeadStatus {
   closed
 }
 
+enum ApplicationStatus {
+  pending
+  contacted
+  rejected
+  onboarded
+
+  @@map("application_status")
+}
+
 /**
  * ------------------------------------------------------------------
  */
@@ -115,19 +124,22 @@ model AuditLog {
  * ------------------------------------------------------------------
  */
 
-model ClientLogo {
-  id        String   @id @default(uuid()) @db.Uuid
-  name      String
-  imageKey  String   @map("image_key") // S3 key in the public bucket; API returns imageUrl
-  // For a future drag-to-reorder; for now order by sortOrder, then createdAt.
-  sortOrder Int      @default(0) @map("sort_order")
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  // Cursor pagination: keyset order (sortOrder, createdAt, id)
+model ClientLogo {
+  id        String    @id @default(uuid()) @db.Uuid
+  name      String
+  imageKey  String    @map("image_key")
+  sortOrder Int       @default(0) @map("sort_order")
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  isDeleted Boolean   @default(false) @map("is_deleted")
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(3)
+
   @@index([sortOrder, createdAt, id])
   @@map("client_logos")
 }
+
+
 
 model ContactInfo {
   id        String      @id @default(uuid()) @db.Uuid
@@ -137,10 +149,13 @@ model ContactInfo {
   sortOrder Int         @default(0) @map("sort_order")
   createdAt DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+  isDeleted Boolean     @default(false) @map("is_deleted")
+  deletedAt DateTime?   @map("deleted_at") @db.Timestamptz(3)
 
   @@index([sortOrder, createdAt, id])
   @@map("contact_info")
 }
+
 
 // Every installer upload is kept as a row (version history).
 // At most ONE row has isActive = true; that is the file the website offers.
@@ -180,47 +195,50 @@ model SiteSetting {
  * ------------------------------------------------------------------
  */
 
+
 model Job {
   id             String         @id @default(uuid()) @db.Uuid
   title          String
   location       String
   employmentType EmploymentType @map("employment_type")
-  experience     String // text such as "2-4", shown as "2-4 Years Experience"
+  experience     String
   description    String         @db.Text
   status         JobStatus      @default(open)
   createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  isDeleted      Boolean        @default(false) @map("is_deleted")
+  deletedAt      DateTime?      @map("deleted_at") @db.Timestamptz(3)
 
   applications Application[]
 
-  // Cursor pagination: keyset order (createdAt desc, id desc), optionally filtered by status.
   @@index([status, createdAt(sort: Desc), id(sort: Desc)])
   @@index([createdAt(sort: Desc), id(sort: Desc)])
   @@map("jobs")
 }
 
 model Application {
-  id            String   @id @default(uuid()) @db.Uuid
-  // Null if the job was deleted; jobTitle keeps the title as it was when they applied.
-  jobId         String?  @map("job_id") @db.Uuid
-  jobTitle      String   @map("job_title")
+  id            String            @id @default(uuid()) @db.Uuid
+  jobId         String?           @map("job_id") @db.Uuid
+  jobTitle      String            @map("job_title")
   name          String
   email         String
   phone         String
-  coverNote     String   @default("") @map("cover_note") @db.Text
-  // CVs are personal documents: stored in the PRIVATE bucket, served only to
-  // the logged-in admin through short-lived presigned URLs.
-  cvKey         String   @map("cv_key")
-  cvFileName    String   @map("cv_file_name")
-  cvContentType String   @map("cv_content_type")
-  cvSizeBytes   Int      @map("cv_size_bytes")
-  appliedAt     DateTime @default(now()) @map("applied_at") @db.Timestamptz(3)
+  coverNote     String            @default("") @map("cover_note") @db.Text
+  cvKey         String            @map("cv_key")
+  cvFileName    String            @map("cv_file_name")
+  cvContentType String            @map("cv_content_type")
+  cvSizeBytes   Int               @map("cv_size_bytes")
+  status        ApplicationStatus @default(pending)
+  isDeleted     Boolean           @default(false) @map("is_deleted")
+  deletedAt     DateTime?         @map("deleted_at") @db.Timestamptz(3)
+  appliedAt     DateTime          @default(now()) @map("applied_at") @db.Timestamptz(3)
 
   job Job? @relation(fields: [jobId], references: [id], onDelete: SetNull)
 
-  // Cursor pagination: keyset order (appliedAt desc, id desc), optionally filtered by job.
   @@index([jobId, appliedAt(sort: Desc), id(sort: Desc)])
   @@index([appliedAt(sort: Desc), id(sort: Desc)])
+  @@index([isDeleted, appliedAt(sort: Desc), id(sort: Desc)])
+  @@index([isDeleted, status, appliedAt(sort: Desc), id(sort: Desc)])
   @@map("applications")
 }
 
@@ -245,11 +263,15 @@ model Lead {
   phoneConsentAt DateTime?  @map("phone_consent_at") @db.Timestamptz(3)
   message        String?    @db.Text
   status         LeadStatus @default(new)
+  isDeleted      Boolean    @default(false) @map("is_deleted")
+  deletedAt      DateTime?  @map("deleted_at") @db.Timestamptz(3)
   receivedAt     DateTime   @default(now()) @map("received_at") @db.Timestamptz(3)
   updatedAt      DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@index([status, receivedAt(sort: Desc), id(sort: Desc)])
   @@index([receivedAt(sort: Desc), id(sort: Desc)])
+  @@index([isDeleted, receivedAt(sort: Desc), id(sort: Desc)])
+  @@index([isDeleted, status, receivedAt(sort: Desc), id(sort: Desc)])
   @@map("leads")
 }
 

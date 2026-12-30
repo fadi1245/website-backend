@@ -1,222 +1,294 @@
+
 import {
   Body,
   Controller,
   Delete,
   Get,
+  HttpCode,
+  HttpStatus,
   Param,
   ParseUUIDPipe,
   Patch,
   Post,
   Query,
 } from '@nestjs/common';
-import { JobListingService } from './job-listing.service';
-import { AdminRoute } from 'src/core/decorators/admin-route.decorator';
+
 import {
+  ApiBadRequestResponse,
   ApiCreatedResponse,
   ApiForbiddenResponse,
   ApiInternalServerErrorResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
+  ApiParam,
+  ApiQuery,
+  ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
+
+import { JobListingService } from './job-listing.service';
+
+import { AdminRoute } from 'src/core/decorators/admin-route.decorator';
+import { Public } from 'src/core/decorators/public.decorator';
+
 import {
   CreateJobListingDto,
-  CreateJobResponseDto,
-  GetJobListingDto,
+  JobListingDetailsResponseDto,
+  JobListingDeleteResponseDto,
+  JobListingListResponseDto,
+  JobListingMutationResponseDto,
   JobListingQueryDto,
   UpdateJobListingDto,
 } from './dtos/job-listing.dto';
-import { Public } from 'src/core/decorators/public.decorator';
 
 @Controller()
 export class JobListingController {
-  constructor(private readonly jobListingService: JobListingService) {}
+  constructor(
+    private readonly jobListingService: JobListingService,
+  ) {}
 
-
+  // ======================================================
+  // Public: get all active job listings
+  // ======================================================
 
   @Public()
+  @ApiTags('Public')
   @Get('job-listings/jobs')
   @ApiOperation({
     summary: 'Get all job listings',
-    description: 'Retrieve job listings using cursor-based pagination.',
+    description:
+      'Retrieve active job listings using bidirectional cursor pagination.',
+  })
+  @ApiQuery({
+    name: 'limit',
+    required: false,
+    type: Number,
+    example: 20,
+    description: 'Number of jobs to return (1–100).',
+  })
+  @ApiQuery({
+    name: 'cursor',
+    required: false,
+    type: String,
+    description: 'Signed cursor returned by the previous response.',
+  })
+  @ApiQuery({
+    name: 'direction',
+    required: false,
+    enum: ['next', 'prev'],
+    example: 'next',
+    description: 'Pagination direction.',
   })
   @ApiOkResponse({
     description: 'Job listings retrieved successfully.',
+    type: JobListingListResponseDto,
   })
-  async getAllJoblistingPublic(@Query() query: JobListingQueryDto) {
-    return this.jobListingService.getallJob(query);
+  @ApiBadRequestResponse({
+    description: 'Invalid pagination query or cursor.',
+  })
+  @ApiInternalServerErrorResponse({
+    description: 'Failed to retrieve job listings.',
+  })
+  async getAllJoblistingPublic(
+    @Query() query: JobListingQueryDto,
+  ) {
+    return this.jobListingService.getallJobListing(query);
   }
 
+  // ======================================================
+  // Public: get a job listing by ID
+  // ======================================================
+
   @Public()
+  @ApiTags('Public')
   @Get('job-listings/:id')
   @ApiOperation({
     summary: 'Get job listing by ID',
   })
+  @ApiParam({
+    name: 'id',
+    description: 'Unique job listing ID.',
+    example: 'd7b27d92-e744-44dc-ac16-445a5bb67ef9',
+  })
   @ApiOkResponse({
     description: 'Job listing retrieved successfully.',
-    type: GetJobListingDto,
+    type: JobListingDetailsResponseDto,
   })
   @ApiNotFoundResponse({
     description: 'Job listing not found.',
   })
-  async getJobListByIdPublic(@Param('id', ParseUUIDPipe) id: string) {
-    return this.jobListingService.getById(id);
+  @ApiBadRequestResponse({
+    description: 'Invalid job listing ID.',
+  })
+  @ApiInternalServerErrorResponse({
+    description: 'Failed to retrieve job listing.',
+  })
+  async getJobListByIdPublic(
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.jobListingService.getJobListingById(id);
   }
 
-  @AdminRoute('Job-listing')
+  // ======================================================
+  // Admin: create a job listing
+  // ======================================================
+
+  @AdminRoute('Job Listing')
   @Post('admin/job-listing')
-  @ApiOperation({ summary: 'Add Job title' })
-  @ApiCreatedResponse({ type: CreateJobResponseDto })
-  createJob(@Body() dto: CreateJobListingDto) {
+  @ApiOperation({
+    summary: 'Create a job listing',
+  })
+  @ApiCreatedResponse({
+    description: 'Job listing created successfully.',
+    type: JobListingMutationResponseDto,
+  })
+  @ApiBadRequestResponse({
+    description: 'Invalid job listing details.',
+  })
+  @ApiUnauthorizedResponse({
+    description: 'Authentication is required.',
+  })
+  @ApiForbiddenResponse({
+    description: 'Invalid request origin or CSRF token.',
+  })
+  @ApiInternalServerErrorResponse({
+    description: 'Failed to create job listing.',
+  })
+  createJobListing(
+    @Body() dto: CreateJobListingDto,
+  ) {
     return this.jobListingService.createJobListing(dto);
   }
 
-  @AdminRoute('Job-listing')
-  @Get('admin/job-listings/:id')
+  // ======================================================
+  // Admin: get all active job listings
+  // IMPORTANT: Keep this static route BEFORE the :id route.
+  // ======================================================
+
+  @AdminRoute('Job Listing')
+  @Get('admin/job-listings/jobs')
+  @ApiOperation({
+    summary: 'Get all job listings',
+    description:
+      'Retrieve active job listings using bidirectional cursor pagination.',
+  })
+  @ApiQuery({
+    name: 'limit',
+    required: false,
+    type: Number,
+    example: 20,
+    description: 'Number of jobs to return (1–100).',
+  })
+  @ApiQuery({
+    name: 'cursor',
+    required: false,
+    type: String,
+    description: 'Signed cursor returned by the previous response.',
+  })
+  @ApiQuery({
+    name: 'direction',
+    required: false,
+    enum: ['next', 'prev'],
+    example: 'next',
+    description: 'Pagination direction.',
+  })
   @ApiOkResponse({
-    description: 'Job lisings retieved successfully.',
-    type: GetJobListingDto,
-    schema: {
-      example: {
-        job: {
-          id: 'd7b27d92-e744-44dc-ac16-445a5bb67ef9',
-          title: 'Jnr Accountant',
-          location: 'Wayanad',
-          employmentType: 'full_time',
-          experience: '4-6',
-          description: 'We are looking for an experienced accountant.',
-          status: 'open',
-          createdAt: '2026-11-23T08:44:51.504Z',
-          updatedAt: '2026-11-23T08:47:56.339Z',
-        },
-      },
-    },
+    description: 'Job listings retrieved successfully.',
+    type: JobListingListResponseDto,
+  })
+  @ApiBadRequestResponse({
+    description: 'Invalid pagination query or cursor.',
+  })
+  @ApiUnauthorizedResponse({
+    description: 'Authentication is required.',
+  })
+  @ApiForbiddenResponse({
+    description: 'Invalid request origin.',
+  })
+  @ApiInternalServerErrorResponse({
+    description: 'Failed to retrieve job listings.',
+  })
+  async getAllJoblisting(
+    @Query() query: JobListingQueryDto,
+  ) {
+    return this.jobListingService.getallJobListing(query);
+  }
+
+  // ======================================================
+  // Admin: get a job listing by ID
+  // Keep this dynamic route AFTER the static listing route.
+  // ======================================================
+
+  @AdminRoute('Job Listing')
+  @Get('admin/job-listings/:id')
+  @ApiOperation({
+    summary: 'Get job listing by ID',
+  })
+  @ApiParam({
+    name: 'id',
+    description: 'Unique job listing ID.',
+    example: 'd7b27d92-e744-44dc-ac16-445a5bb67ef9',
+  })
+  @ApiOkResponse({
+    description: 'Job listing retrieved successfully.',
+    type: JobListingDetailsResponseDto,
   })
   @ApiNotFoundResponse({
     description: 'Job listing not found.',
   })
+  @ApiBadRequestResponse({
+    description: 'Invalid job listing ID.',
+  })
   @ApiUnauthorizedResponse({
     description: 'Authentication is required.',
-    schema: {
-      example: {
-        statusCode: 401,
-        message: 'Unauthorized',
-      },
-    },
   })
   @ApiForbiddenResponse({
-    description:
-      'The authenticated user does not have permission to access this resource.',
-    schema: {
-      example: {
-        statusCode: 403,
-        message: 'Forbidden resource',
-      },
-    },
+    description: 'Invalid request origin.',
   })
   @ApiInternalServerErrorResponse({
-    description:
-      'An unexpected server error occurred while retrieving the Job.',
-    schema: {
-      example: {
-        statusCode: 500,
-        message: 'Internal server error',
-      },
-    },
+    description: 'Failed to retrieve job listing.',
   })
-  async getJobListById(@Param('id', ParseUUIDPipe) id: string) {
-    return this.jobListingService.getById(id);
+  async getJobListById(
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.jobListingService.getJobListingById(id);
   }
 
-  @AdminRoute('Job-listing')
-  @Get('admin/job-listings/jobs')
+  // ======================================================
+  // Admin: update a job listing
+  // ======================================================
+
+  @AdminRoute('Job Listing')
+  @Patch('admin/job-listing/:id')
   @ApiOperation({
-    summary: 'Get all job-listing',
-    description: 'Retreive all job-listing ',
+    summary: 'Update a job listing',
+    description:
+      'Update all job listing fields. All fields are required in the request body.',
+  })
+  @ApiParam({
+    name: 'id',
+    description: 'Unique job listing ID.',
+    example: 'd7b27d92-e744-44dc-ac16-445a5bb67ef9',
   })
   @ApiOkResponse({
-    description: 'Job listings retrieved successfully.',
-    schema: {
-      example: [
-        {
-          id: 'd7b27d92-e744-44dc-ac16-445a5bb67ef9',
-          title: 'Junior Accountant',
-          location: 'Wayanad',
-          employmentType: 'full_time',
-          experience: '4-6',
-          description: 'We are looking for an experienced accountant.',
-          status: 'open',
-        },
-      ],
-    },
+    description: 'Job listing updated successfully.',
+    type: JobListingMutationResponseDto,
+  })
+  @ApiNotFoundResponse({
+    description: 'No active job listing with this ID.',
+  })
+  @ApiBadRequestResponse({
+    description: 'Invalid ID or job listing details.',
   })
   @ApiUnauthorizedResponse({
     description: 'Authentication is required.',
-    schema: {
-      example: {
-        statusCode: 401,
-        message: 'Unauthorized',
-      },
-    },
   })
   @ApiForbiddenResponse({
-    description:
-      'The authenticated user does not have permission to access this resource.',
-    schema: {
-      example: {
-        statusCode: 403,
-        message: 'Forbidden resource',
-      },
-    },
+    description: 'Invalid request origin or CSRF token.',
   })
   @ApiInternalServerErrorResponse({
-    description:
-      'An unexpected server error occurred while retrieving the Jobs.',
-    schema: {
-      example: {
-        statusCode: 500,
-        message: 'Internal server error',
-      },
-    },
-  })
-  async getAllJoblisting(@Query() query: JobListingQueryDto) {
-    return this.jobListingService.getallJob(query);
-  }
-
-  @AdminRoute('Job-listing')
-  @Patch('admin/job-listing/:id')
-  @ApiOperation({ summary: 'Update Job listing' })
-  @ApiOkResponse({ type: CreateJobResponseDto })
-  @ApiNotFoundResponse({ description: 'No Job with this id' })
-  @ApiUnauthorizedResponse({
-    description: 'Authentication is required.',
-    schema: {
-      example: {
-        statusCode: 401,
-        message: 'Unauthorized',
-      },
-    },
-  })
-  @ApiForbiddenResponse({
-    description:
-      'The authenticated user does not have permission to access this resource.',
-    schema: {
-      example: {
-        statusCode: 403,
-        message: 'Forbidden resource',
-      },
-    },
-  })
-  @ApiInternalServerErrorResponse({
-    description:
-      'An unexpected server error occurred while retrieving the Jobs.',
-    schema: {
-      example: {
-        statusCode: 500,
-        message: 'Internal server error',
-      },
-    },
+    description: 'Failed to update job listing.',
   })
   updateJob(
     @Param('id', ParseUUIDPipe) id: string,
@@ -225,61 +297,45 @@ export class JobListingController {
     return this.jobListingService.updateJobListing(id, dto);
   }
 
-  @AdminRoute('Job-listing')
+  // ======================================================
+  // Admin: soft-delete a job listing
+  // ======================================================
+
+  @AdminRoute('Job Listing')
   @Delete('admin/job-listing/:id')
+  @HttpCode(HttpStatus.OK)
   @ApiOperation({
-    summary: 'Delete Job Listing by id',
+    summary: 'Soft-delete a job listing',
     description:
-      'Delete Job-listing by given id, If no installer exists, returns 404.',
+      'Marks the job listing as deleted without deleting its associated applications.',
+  })
+  @ApiParam({
+    name: 'id',
+    description: 'Unique job listing ID.',
+    example: 'd7b27d92-e744-44dc-ac16-445a5bb67ef9',
   })
   @ApiOkResponse({
-    description: 'Job-listing deleted successfully.',
-    schema: {
-      example: {
-        message: 'Job-listing deleted successfully.',
-      },
-    },
+    description: 'Job listing deleted successfully.',
+    type: JobListingDeleteResponseDto,
   })
   @ApiNotFoundResponse({
-    description: 'No job was found.',
-    schema: {
-      example: {
-        statusCode: 404,
-        message: 'Job not found',
-        error: 'Not Found',
-      },
-    },
+    description: 'No active job listing with this ID.',
+  })
+  @ApiBadRequestResponse({
+    description: 'Invalid job listing ID.',
   })
   @ApiUnauthorizedResponse({
     description: 'Authentication is required.',
-    schema: {
-      example: {
-        statusCode: 401,
-        message: 'Unauthorized',
-      },
-    },
   })
   @ApiForbiddenResponse({
-    description:
-      'The authenticated user does not have permission to delete the job Listing.',
-    schema: {
-      example: {
-        statusCode: 403,
-        message: 'Forbidden resource',
-      },
-    },
+    description: 'Invalid request origin or CSRF token.',
   })
   @ApiInternalServerErrorResponse({
-    description: 'Job Listing deletion failed',
-    schema: {
-      example: {
-        statusCode: 500,
-        message: 'Could not delete job-listing',
-        error: 'Internal Server Error',
-      },
-    },
+    description: 'Failed to delete job listing.',
   })
-  async deleteJobListing(@Param('id', ParseUUIDPipe) id: string) {
+  async deleteJobListing(
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
     return this.jobListingService.deleteJobListing(id);
   }
 }

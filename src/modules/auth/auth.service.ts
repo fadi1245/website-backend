@@ -11,14 +11,14 @@ import {
     AuthenticatedAdmin,
     JwtPayload,
   } from '../../core/interfaces/jwt-payload.interface';
-  import { getSessionLimits, nowInSeconds } from '../../core/session.config';
+  import { getSessionLimits, nowInSeconds } from '../../config/security/session.config';
   import {
     AdminProfileDto,
     LoginDto,
     MeResponseDto,
   } from './dtos/auth.dto';
   
-  export const BCRYPT_ROUNDS = 12;
+  import { BCRYPT_ROUNDS } from './constants/auth.constants';
 
   export interface AuthSessionData {
     accessToken: string;
@@ -68,7 +68,7 @@ import {
     }
   
     /** New token valid for up to 1 hour, but never beyond 8 hours after the original sign-in. */
-    async refresh(admin: AuthenticatedAdmin): Promise<AuthSessionData> {
+    async refreshToken(admin: AuthenticatedAdmin): Promise<AuthSessionData> {
       return this.issueToken(admin, admin.sessionStartedAt);
     }
   
