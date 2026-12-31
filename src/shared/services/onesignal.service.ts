@@ -37,7 +37,7 @@ export class OneSignalService {
     const payload = {
       app_id: this.appId,
       target_channel: 'push',
-      included_segments: ['Subscribed Users'],
+      included_segments: ['Total Users'],
       headings: {
         en: title,
       },
