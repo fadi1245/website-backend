@@ -4,16 +4,30 @@ import { BadRequestException, Logger, ValidationPipe } from '@nestjs/common';
 import { AllExceptionsFilter } from './shared/filters/http-exception.filter';
 import helmet from 'helmet';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import cookieParser from 'cookie-parser';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
+  app.use(cookieParser());
   app.use(helmet());
-  app.enableCors({
-    origin: process.env.CORS_ORIGIN,
-    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'PATCH'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'Accept', 'Origin', 'Access-Control-Allow-Origin'],
-    credentials: true,
-  });
+  const allowedOrigins = (process.env.CORS_ORIGIN ?? '')
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
+app.enableCors({
+  origin: allowedOrigins,
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'PATCH'],
+  allowedHeaders: [
+    'Content-Type',
+    'Authorization',
+    'X-Requested-With',
+    'Accept',
+    'Origin',
+    'X-CSRF-Token',
+  ],
+  credentials: true,
+});
 
   app.setGlobalPrefix('api/v1');
   app.useGlobalPipes(
@@ -30,6 +44,7 @@ async function bootstrap() {
         const message = constraints ? Object.values(constraints)[0] : 'Bad Request';
         return new BadRequestException(message);
       },
+      // exceptionFactory: buildValidationException
     }),
   );
 
@@ -37,21 +52,21 @@ async function bootstrap() {
 
   if (process.env.NODE_ENV == 'development') {
     const config = new DocumentBuilder()
-      .setTitle('Thijar Currency Monitor API')
+      .setTitle('Thijar Website API')
       .setDescription(`Thijar Currency Monitor Backend APIs`)
       .setVersion('1.0')
 
       // ✅ Add JWT Auth
-      .addBearerAuth(
+
+      .addCookieAuth(
+        'thijar_access',
         {
-          type: 'http',
-          scheme: 'bearer',
-          bearerFormat: 'JWT',
-          description: 'Enter JWT token',
-          in: 'header',
+          type: 'apiKey',
+          in: 'cookie',
         },
-        'access-token', // name used in decorators
+        'cookie-auth',
       )
+      
 
       .build();
 
@@ -61,7 +76,7 @@ async function bootstrap() {
       swaggerOptions: {
         persistAuthorization: true, // ✅ keeps token after refresh
       },
-      customSiteTitle: 'Thijar Currency Monitor Docs',
+      customSiteTitle: 'Thijar Website Docs',
     });
     Logger.log(`📄 Swagger docs at http://localhost:${process.env.PORT}/docs`);
   }
